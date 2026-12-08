@@ -1,5 +1,6 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #eef1f5;
+  touch-action: none; overscroll-behavior: none; -webkit-text-size-adjust: 100%;
   font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; }
 body { display: flex; flex-direction: column; }
 
@@ -248,3 +249,177 @@ button:active { transform: scale(0.97); }
 #pdfPageModal .sm-btns { display: flex; gap: 8px; }
 #pdfPageModal .sm-btns button { font-size: 15px; padding: 9px 14px; border-radius: 8px; border: none; background: #123a63; color: #fff; }
 #pdfPageModal #pdfExportAll { background: #f5a623; color: #123a63; font-weight: 700; }
+
+/* 工程列表样式（v270） */
+.projbtn {
+  min-width: 62px;
+}
+.projtitle {
+  display: inline-block;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: #cfe3ff;
+  padding: 0 6px;
+}
+
+#projModal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 1010;
+  background: rgba(0, 0, 0, .72);
+  align-items: center;
+  justify-content: center;
+}
+#projModal.open { display: flex; }
+
+#projModal .pj-box {
+  background: #fff;
+  border-radius: 12px;
+  width: min(760px, 92vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0,0,0,.35);
+}
+#projModal .pj-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px 6px;
+}
+#projModal .pj-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #123a63;
+}
+#projModal .pj-usage {
+  font-size: 12px;
+  color: #7b8b9e;
+}
+#projModal .pj-bar {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px 10px;
+  border-bottom: 1px solid #e3e9f0;
+}
+#projModal .pj-bar button {
+  font-size: 14px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid #b9c8da;
+  background: #fff;
+  color: #123a63;
+}
+#projModal .pj-bar button:hover { background: #eef4fb; }
+#projModal #projNew {
+  background: #f5a623;
+  border-color: #f5a623;
+  color: #123a63;
+  font-weight: 700;
+}
+#projModal .pj-list {
+  overflow: auto;
+  padding: 6px 8px 12px;
+  flex: 1;
+}
+.proj-empty {
+  color: #90a4ae;
+  text-align: center;
+  padding: 40px 0;
+  font-size: 14px;
+}
+.proj-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+.proj-row:hover { background: #f5f8fc; }
+.proj-row.cur {
+  background: #e8f2ff;
+  border-color: #9cc4f0;
+}
+.proj-cb {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+}
+.proj-main {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+.proj-name {
+  font-size: 15px;
+  color: #123a63;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.proj-cur {
+  font-size: 11px;
+  color: #1a73e8;
+  border: 1px solid #9cc4f0;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-left: 4px;
+  font-weight: 400;
+}
+.proj-sub {
+  font-size: 12px;
+  color: #7b8b9e;
+  margin-top: 2px;
+}
+.proj-ops {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.proj-ops button {
+  font-size: 13px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid #cdd9e6;
+  background: #fff;
+  color: #123a63;
+}
+.proj-ops button:hover { background: #eef4fb; }
+.proj-ops button.danger {
+  color: #b3261e;
+  border-color: #e8b4b0;
+}
+.proj-ops button.danger:hover { background: #fdecea; }
+
+/* ===== 宽屏（电脑）适配 v270 ===== */
+@media (min-width: 1100px) {
+  #top, #toolbar { gap: 4px; padding: 4px 8px; }
+  #toolbar button, #toolbar select, #toolbar input, #top button {
+    font-size: 13px; padding: 4px 9px; min-height: 30px; border-radius: 6px;
+  }
+  #top select, #toolbar select { font-size: 13px; padding: 4px 8px; }
+  #top button.primary { padding: 4px 14px; }
+  .status { font-size: 12px; }
+  .ble { font-size: 12px; padding: 3px 8px; border-radius: 6px; }
+  .projtitle { max-width: 150px; font-size: 12px; }
+  .ver { font-size: 11px; }
+  #panel { max-height: 24vh; }
+  #panel.collapsed { max-height: 34px; }
+  .panel-head { padding: 3px 10px; font-size: 13px; }
+  #infoBar { gap: 6px; font-size: 13px; }
+  #infoBar button { font-size: 12px; padding: 3px 8px; }
+  #infoBar .infoLenBox { font-size: 12px; }
+  #infoBar #infoLenInput { width: 80px; font-size: 13px; padding: 2px 5px; }
+  .hint { font-size: 12px; }
+}
+@media (min-width: 1500px) {
+  #toolbar button, #toolbar select, #toolbar input, #top button { min-height: 28px; }
+  #panel { max-height: 22vh; }
+}
