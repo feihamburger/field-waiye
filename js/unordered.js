@@ -391,10 +391,14 @@ function zhSnapshot() {
   const S = hooks.getState();
   return {
     segments: S.segments, notes: S.notes, doors: S.doors, sizhi: S.sizhi, totals: S.totals,
+    struct: S.curStruct || 'A',
   };
 }
 function zhApplySnap(st) {
   const S = hooks.getState();
+  S.curStruct = st.struct || 'A';
+  const _stSel = document.getElementById('zhStruct');
+  if (_stSel) _stSel.value = S.curStruct;
   S.segments = st.segments || [];
   S.notes = st.notes || [];
   S.doors = st.doors || [];
@@ -431,6 +435,13 @@ function zhUpdateFloorSel() {
   opts.push('<option value="roof">天面</option>');
   sel.innerHTML = opts.join('');
   sel.value = String(S.floorIdx || 1);
+  const stSel = document.getElementById('zhStruct');
+  if (stSel) {
+    const k = S.floorIdx;
+    const key = (typeof k === 'number' && k >= 3) ? 2 : k;
+    const fl = (S.floors || {})[key];
+    stSel.value = (fl && fl.struct) || S.curStruct || 'A';
+  }
 }
 function zhSwitchFloor(target) {
   const S = hooks.getState();
@@ -449,7 +460,7 @@ function zhSwitchFloor(target) {
     if (target === 'roof') {
       const segs = (S.floors[2] ? S.floors[2].segments : S.segments)
         .filter(sg => !(sg.adj === '++'));
-      st = { segments: segs.map(sg => ({ a: { ...sg.a }, b: { ...sg.b }, len: null, adj: '+0+0' })), notes: [], doors: [], sizhi: null, totals: [] };
+      st = { segments: segs.map(sg => ({ a: { ...sg.a }, b: { ...sg.b }, len: null, adj: '+0+0' })), notes: [], doors: [], sizhi: null, totals: [], struct: 'A' };
     } else {
       st = zhSnapshot();
     }
@@ -476,13 +487,13 @@ function zhSetFloors(count) {
   const f1 = S.floors[1];
   // 二层 = 一层轮廓 + 内部长
   const upper = zhMakeUpperFloor(f1.segments);
-  S.floors[2] = { segments: upper, notes: [], doors: [], sizhi: null, totals: [] };
+  S.floors[2] = { segments: upper, notes: [], doors: [], sizhi: null, totals: [], struct: 'A' };
   // 三层及以上共用二层数组（改二层自动同步）
   for (let i = 3; i <= n; i++) S.floors[i] = S.floors[2];
   // 天面：一层轮廓快照
   S.floors['roof'] = {
     segments: f1.segments.map(sg => ({ a: { ...sg.a }, b: { ...sg.b }, len: null, adj: '+0+0' })),
-    notes: [], doors: [], sizhi: null, totals: [],
+    notes: [], doors: [], sizhi: null, totals: [], struct: 'A',
   };
   zhUpdateFloorSel();
   hooks.setStatus('共 ' + n + ' 层 + 天面；二层起图形与一层一致，内部长默认 ++');
@@ -508,6 +519,18 @@ if (_flBtn) _flBtn.onclick = () => {
 };
 const _flSel = document.getElementById('zhFloorSel');
 if (_flSel) _flSel.onchange = () => zhSwitchFloor(_flSel.value);
+const _stSel2 = document.getElementById('zhStruct');
+if (_stSel2) {
+  _stSel2.onchange = () => {
+    const S = hooks.getState();
+    S.curStruct = _stSel2.value || 'A';
+    S.floors = S.floors || {};
+    const k = S.floorIdx;
+    const key = (typeof k === 'number' && k >= 3) ? 2 : k;
+    if (S.floors[key]) S.floors[key].struct = S.curStruct;
+    hooks.setStatus('本层结构：' + S.curStruct);
+  };
+}
 function rebuildSizhiDims() {
   const S = hooks.getState();
   S.segments = S.segments.filter(sg => !sg.sizhiDim && !sg.neighborWall);
@@ -720,9 +743,11 @@ const _balBtn = document.getElementById('btnZhBalcony');
 if (_balBtn) _balBtn.onclick = () => {
   const S = hooks.getState();
   if (!S.segments.length) { hooks.setStatus('先建好宅基地轮廓'); return; }
-  S.balconyFirst = null;
+  S.balconyStart = null;
+  S.balconyPrev = null;
+  S.balconyGid = null;
   S.mode = 'balcony';
-  hooks.setStatus('阳台：先点房屋边上一点');
+  hooks.setStatus('阳台：点外墙上的起点');
 };
 const _doorBtn = document.getElementById('btnZhDoor');
 if (_doorBtn) _doorBtn.onclick = () => {
