@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>外业工程包查看器 · 电脑版</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: #eef2f7; color: #123a63; height: 100vh; display: flex; flex-direction: column;
+  }
+  header {
+    background: #123a63; color: #fff; padding: 10px 16px;
+    display: flex; align-items: center; gap: 12px; flex: 0 0 auto;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .ver { font-size: 12px; color: #9fc0e6; }
+  header .sp { flex: 1; }
+  header button {
+    font-size: 14px; padding: 7px 14px; border-radius: 8px; border: none;
+    background: #f5a623; color: #123a63; font-weight: 700; cursor: pointer;
+  }
+  header button.ghost { background: transparent; color: #cfe3ff; border: 1px solid #42678f; font-weight: 400; }
+  main { flex: 1; display: flex; min-height: 0; }
+  .side {
+    width: 260px; background: #fff; border-right: 1px solid #d8e2ee;
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .side h2 {
+    font-size: 13px; margin: 0; padding: 10px 14px; color: #5d7591;
+    border-bottom: 1px solid #e6edf5; font-weight: 600;
+  }
+  .side .list { overflow: auto; flex: 1; }
+  .item {
+    padding: 10px 14px; font-size: 14px; cursor: pointer; border-bottom: 1px solid #f0f4f9;
+  }
+  .item:hover { background: #f5f9ff; }
+  .item.on { background: #e8f2ff; border-left: 3px solid #1a73e8; }
+  .item .sub { font-size: 12px; color: #7b8b9e; margin-top: 2px; }
+  .stage { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .canvas-wrap { flex: 1; position: relative; background: #f7fafd; min-height: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .photos {
+    flex: 0 0 auto; height: 168px; background: #fff; border-top: 1px solid #d8e2ee;
+    display: flex; gap: 8px; padding: 8px 12px; overflow-x: auto; align-items: center;
+  }
+  .photos .ph { flex: 0 0 auto; text-align: center; }
+  .photos img { height: 120px; border: 1px solid #d8e2ee; border-radius: 6px; background: #fff; }
+  .photos .cap { font-size: 12px; color: #5d7591; margin-top: 4px; }
+  .empty {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #90a4ae; font-size: 15px; text-align: center; padding: 20px; line-height: 1.9;
+  }
+  .empty b { color: #5d7591; }
+  .info {
+    width: 300px; background: #fff; border-left: 1px solid #d8e2ee; padding: 12px 14px;
+    overflow: auto; font-size: 13px; line-height: 1.9;
+  }
+  .info .k { color: #7b8b9e; display: inline-block; width: 78px; }
+  .info .v { color: #123a63; font-weight: 600; }
+  .badge {
+    display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px;
+    background: #e8f2ff; color: #1a73e8; margin-left: 6px;
+  }
+  .drop-hint {
+    position: fixed; inset: 0; background: rgba(18,58,99,.85); color: #fff;
+    display: none; align-items: center; justify-content: center; font-size: 22px; z-index: 99;
+  }
+  .drop-hint.on { display: flex; }
+</style>
+</head>
+<body>
+<header>
+  <h1>外业工程包查看器</h1>
+  <span class="ver">电脑版 v1</span>
+  <span class="sp"></span>
+  <button id="btnOpen">打开工程包</button>
+  <button id="btnPrint" class="ghost">打印</button>
+</header>
+
+<main>
+  <aside class="side">
+    <h2>楼层</h2>
+    <div class="list" id="floorList"></div>
+  </aside>
+
+  <section class="stage">
+    <div class="canvas-wrap" id="wrap">
+      <canvas id="cv"></canvas>
+      <div class="empty" id="empty">
+        把工程包（.zip）拖到这里<br>
+        或点右上角「打开工程包」<br>
+        <b>支持平板导出的工程包</b>
+      </div>
+    </div>
+    <div class="photos" id="photos"></div>
+  </section>
+
+  <aside class="info" id="info">
+    <div style="color:#90a4ae">未加载工程</div>
+  </aside>
+</main>
+
+<div class="drop-hint" id="dropHint">松开鼠标导入工程包</div>
+<script src="lib/fflate.min.js?v=270"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  let data = null;        // {manifest, meta, floors, photos}
+  let curFloor = null;
+
+  const cv = $('cv');
+  const ctx = cv.getContext('2d');
+
+  function resize() {
+    const r = cv.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = Math.max(100, r.width * dpr);
+    cv.height = Math.max(100, r.height * dpr);
+    cv.style.width = r.width + 'px';
+    cv.style.height = r.height + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+
+  // ---------- 解析 zip ----------
+  function u8str(u) { return new TextDecoder().decode(u); }
+
+  async function readZip(file) {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const files = window.fflate.unzipSync(buf);
+    function json(name) {
+      const f = files[name];
+      if (!f) return null;
+      try { return JSON.parse(u8str(f)); } catch (e) { return null; }
+    }
+    const manifest = json('manifest.json') || {};
+    const meta = json('project.json') || {};
+    const floors = {};
+    Object.keys(files).forEach((p) => {
+      const m = p.match(/^floors\/(.+)\.json$/);
+      if (m) {
+        const d = json(p);
+        if (d) floors[m[1]] = d;
+      }
+    });
+    // 照片
+    const photos = [];
+    const idx = meta.photoIndex || {};
+    function pushPhoto(entry, label) {
+      if (!entry || !entry.path) return;
+      const f = files[entry.path];
+      if (!f) return;
+      const ext = (entry.path.split('.').pop() || 'jpg').toLowerCase();
+      const mime = ext === 'png' ? 'image/png' : (ext === 'webp' ? 'image/webp' : 'image/jpeg');
+      const blob = new Blob([f], { type: mime });
+      photos.push({ label: label || entry.name || '', url: URL.createObjectURL(blob) });
+    }
+    pushPhoto(idx.door, '门牌');
+    (idx.walls || []).forEach((w) => pushPhoto(w, w.name || w.dir || '墙面'));
+    Object.keys(idx.structure || {}).forEach((k) => {
+      const it = idx.structure[k];
+      pushPhoto(it, it.name || '结构');
+    });
+    pushPhoto(idx.stair, '梯屋');
+    pushPhoto(idx.thick, '墙厚');
+
+    return { manifest, meta, floors, photos };
+  }
+
+  // ---------- 渲染 ----------
+  function floorKeys() {
+    if (!data) return [];
+    const ks = Object.keys(data.floors || {});
+    return ks.sort((a, b) => {
+      if (a === 'roof') return 1;
+      if (b === 'roof') return -1;
+      return (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0);
+    });
+  }
+
+  function floorLabel(k) {
+    if (k === 'roof') return '天面';
+    if (String(data.meta.floorCount) === String(k) && String(k) === '2') return k + ' 层及以上';
+    return k + ' 层';
+  }
+
+  function renderList() {
+    const box = $('floorList');
+    box.innerHTML = '';
+    const ks = floorKeys();
+    if (!ks.length) {
+      box.innerHTML = '<div style="padding:14px;color:#90a4ae;font-size:13px">无楼层数据</div>';
+      return;
+    }
+    ks.forEach((k) => {
+      const f = data.floors[k] || {};
+      const div = document.createElement('div');
+      div.className = 'item' + (k === curFloor ? ' on' : '');
+      const segs = (f.segments || []).length;
+      const notes = (f.notes || []).length;
+      div.innerHTML = '<div>' + floorLabel(k) + '</div>' +
+        '<div class="sub">' + segs + ' 段 · ' + notes + ' 注记' +
+        (f.sizhi ? ' · 有四至' : '') + '</div>';
+      div.onclick = () => { curFloor = k; renderList(); draw(); renderInfo(); };
+      box.appendChild(div);
+    });
+  }
+
+  function bounds(segs) {
+    let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+    segs.forEach((sg) => [sg.a, sg.b].forEach((p) => {
+      minx = Math.min(minx, p.x); maxx = Math.max(maxx, p.x);
+      miny = Math.min(miny, p.y); maxy = Math.max(maxy, p.y);
+    }));
+    if (!isFinite(minx)) return null;
+    return { minx, miny, maxx, maxy };
+  }
+
+  function draw() {
+    const w = cv.clientWidth, h = cv.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    if (!data || !curFloor) return;
+    const f = data.floors[curFloor] || {};
+    const segs = (f.segments || []).filter((sg) => !sg.sizhiDim);
+    if (!segs.length && !(f.notes || []).length) {
+      ctx.fillStyle = '#90a4ae';
+      ctx.font = '14px sans-serif';
+      ctx.fillText('本层无图形', 20, 30);
+      return;
+    }
+    const b = bounds(segs) || { minx: 0, miny: 0, maxx: 100, maxy: 100 };
+    const pad = 40;
+    const sx = (w - pad * 2) / Math.max(1, b.maxx - b.minx);
+    const sy = (h - pad * 2) / Math.max(1, b.maxy - b.miny);
+    const s = Math.min(sx, sy);
+    const ox = pad + ((w - pad * 2) - (b.maxx - b.minx) * s) / 2 - b.minx * s;
+    const oy = pad + ((h - pad * 2) - (b.maxy - b.miny) * s) / 2 - b.miny * s;
+    const P = (p) => ({ x: ox + p.x * s, y: oy + p.y * s });
+
+    // 线段
+    segs.forEach((sg) => {
+      const a = P(sg.a), bb = P(sg.b);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(bb.x, bb.y);
+      ctx.strokeStyle = sg.stair ? '#6d4c41' : (sg.balcony ? '#2e7d32' : (sg.neighborWall ? '#8d6e63' : '#123a63'));
+      ctx.lineWidth = sg.neighborWall ? 1 : 2;
+      if (sg.sizhiDim) ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // 长度
+      if (sg.len != null) {
+        const mx = (a.x + bb.x) / 2, my = (a.y + bb.y) / 2;
+        ctx.fillStyle = '#1565c0';
+        ctx.font = '12px Consolas, monospace';
+        ctx.fillText(sg.len.toFixed(3), mx + 4, my - 4);
+      }
+    });
+    // 注记
+    (f.notes || []).forEach((nt) => {
+      const p = P(nt.pos);
+      ctx.fillStyle = '#6a1b9a';
+      ctx.font = '13px sans-serif';
+      ctx.fillText(nt.len != null ? nt.len.toFixed(3) : '?', p.x + 4, p.y - 4);
+    });
+    // 四至
+    if (f.sizhi) {
+      ctx.fillStyle = '#8d6e63';
+      ctx.font = '14px sans-serif';
+      ['up', 'right', 'down', 'left'].forEach((side) => {
+        const it = f.sizhi[side];
+        if (!it || !it.text) return;
+        const pos = {
+          up: { x: (b.minx + b.maxx) / 2, y: b.miny },
+          down: { x: (b.minx + b.maxx) / 2, y: b.maxy },
+          left: { x: b.minx, y: (b.miny + b.maxy) / 2 },
+          right: { x: b.maxx, y: (b.miny + b.maxy) / 2 },
+        }[side];
+        const p = P(pos);
+        const dx = side === 'left' ? -50 : (side === 'right' ? 12 : 0);
+        const dy = side === 'up' ? -16 : (side === 'down' ? 24 : 5);
+        ctx.fillText(it.text, p.x + dx, p.y + dy);
+      });
+    }
+  }
+
+  function renderInfo() {
+    const el = $('info');
+    if (!data) { el.innerHTML = '<div style="color:#90a4ae">未加载工程</div>'; return; }
+    const m = data.meta || {};
+    const mf = data.manifest || {};
+    const rows = [
+      ['工程名称', m.name || (mf.name || '—')],
+      ['门牌', m.houseNo || '—'],
+      ['层数', String(m.floorCount || floorKeys().length)],
+      ['北向角', (typeof m.north === 'number') ? m.north.toFixed(1) + '°' : '—'],
+      ['墙厚', (m.thick != null) ? (m.thick + ' cm') : '—'],
+      ['层高', (function () {
+        const hh = m.heights || {};
+        const t = [];
+        if (hh[1] != null) t.push('一层 ' + hh[1].toFixed(3));
+        if (hh[2] != null) t.push('二层 ' + hh[2].toFixed(3));
+        if (hh.roof != null) t.push('梯屋 ' + hh.roof.toFixed(3));
+        return t.join(' / ') || '—';
+      })()],
+      ['照片', String((data.photos || []).length) + ' 张'],
+      ['包版本', String(mf.schema || '—')],
+    ];
+    el.innerHTML = '<div style="font-weight:700;margin-bottom:6px">工程信息</div>' +
+      rows.map(([k, v]) => '<div><span class="k">' + k + '</span><span class="v">' + esc(v) + '</span></div>').join('') +
+      '<div style="margin-top:14px;font-weight:700;margin-bottom:6px">当前楼层</div>' +
+      '<div style="color:#5d7591">' + esc(curFloor ? floorLabel(curFloor) : '—') + '</div>';
+  }
+
+  function renderPhotos() {
+    const box = $('photos');
+    box.innerHTML = '';
+    const ps = (data && data.photos) || [];
+    if (!ps.length) {
+      box.innerHTML = '<div style="color:#90a4ae;font-size:13px;padding:8px">本工程没有照片</div>';
+      return;
+    }
+    ps.forEach((p) => {
+      const d = document.createElement('div');
+      d.className = 'ph';
+      const img = document.createElement('img');
+      img.src = p.url;
+      img.alt = p.label;
+      const cap = document.createElement('div');
+      cap.className = 'cap';
+      cap.textContent = p.label;
+      d.appendChild(img);
+      d.appendChild(cap);
+      box.appendChild(d);
+    });
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  async function load(file) {
+    try {
+      data = await readZip(file);
+      curFloor = floorKeys()[0] || null;
+      $('empty').style.display = 'none';
+      renderList();
+      renderInfo();
+      renderPhotos();
+      resize();
+      document.title = (data.manifest.name || file.name) + ' · 工程包查看器';
+    } catch (e) {
+      alert('打开失败：' + e.message);
+    }
+  }
+
+  // ---------- 交互 ----------
+  $('btnOpen').onclick = () => $('fileInput').click();
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.zip,application/zip';
+  inp.id = 'fileInput';
+  inp.style.display = 'none';
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0];
+    inp.value = '';
+    if (f) load(f);
+  };
+  document.body.appendChild(inp);
+
+  $('btnPrint').onclick = () => window.print();
+
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => {
+    e.preventDefault(); dragDepth++;
+    $('dropHint').classList.add('on');
+  });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    dragDepth--;
+    if (dragDepth <= 0) { dragDepth = 0; $('dropHint').classList.remove('on'); }
+  });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    $('dropHint').classList.remove('on');
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) load(f);
+  });
+
+  window.addEventListener('resize', resize);
+  resize();
+  window.__ready = true;
+})();
+</script>
+</body>
+</html>
