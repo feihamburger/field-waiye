@@ -1008,100 +1008,111 @@ function handleTap(pt) {
   }
 
   if (S().mode === 'balcony') {
-    const ipb = ip;
-    if (!S().balconyFirst) {
-      // 先尝试吸附墙角（60 屏幕像素内）
-      let corner = null;
-      S().segments.forEach(sg => {
-        if (sg.balcony || sg.neighborWall) return;
-        [sg.a, sg.b].forEach(p2 => {
-          const a2 = W.i2s(p2), b2 = W.i2s(ipb);
-          const dd = Math.hypot(a2.x - b2.x, a2.y - b2.y);
-          if (dd <= 60 && (!corner || dd < corner.d)) corner = { d: dd, p: { x: p2.x, y: p2.y } };
-        });
-      });
-      // 找最近的墙，并投影到墙上
+    // 阳台：点击链画法。起点必须在墙上，中间正交转折，终点也必须在墙上。
+    const iss = ip;
+    const nearestWall = () => {
       let best = null;
       S().segments.forEach(sg => {
-        if (sg.balcony || sg.neighborWall) return;
+        if (sg.balcony || sg.stair || sg.sizhiDim || sg.neighborWall) return;
         const ax = sg.a.x, ay = sg.a.y, bx = sg.b.x, by = sg.b.y;
         const dx = bx - ax, dy = by - ay;
         const L2 = dx * dx + dy * dy || 1;
-        let tt = ((ipb.x - ax) * dx + (ipb.y - ay) * dy) / L2;
+        let tt = ((iss.x - ax) * dx + (iss.y - ay) * dy) / L2;
         tt = Math.max(0, Math.min(1, tt));
         const q = { x: ax + dx * tt, y: ay + dy * tt };
-        const d = Math.hypot(ipb.x - q.x, ipb.y - q.y);
-        if (!best || d < best.d) best = { d, q, ax, ay, bx, by, L: Math.sqrt(L2) };
-      });
-      if (!best) { W.setStatus('先建好轮廓'); return; }
-      let cx = 0, cy = 0, np = 0;
-      S().segments.forEach(sg => { if (!sg.balcony) { cx += sg.a.x + sg.b.x; cy += sg.a.y + sg.b.y; np += 2; } });
-      cx /= Math.max(1, np); cy /= Math.max(1, np);
-      const ux = (best.bx - best.ax) / best.L, uy = (best.by - best.ay) / best.L;
-      let nx = -uy, ny = ux;
-      if ((best.q.x - cx) * nx + (best.q.y - cy) * ny > 0) { nx = -nx; ny = -ny; } // 指向内部
-      let startA;
-      if (corner) startA = { ...corner.p };
-      else {
-        startA = { ...best.q };
-        if (!window.snapGridPt) { /* noop */ }
-        else if (Math.abs(best.bx - best.ax) >= Math.abs(best.by - best.ay)) {
-          startA = { x: window.snapGridPt(startA).x, y: startA.y };
-        } else {
-          startA = { x: startA.x, y: window.snapGridPt(startA).y };
+        const a2 = W.i2s(q), b2 = W.i2s(iss);
+        const d = Math.hypot(a2.x - b2.x, a2.y - b2.y);
+        const TH = Math.max(28, Math.min(64, (cv.clientWidth || 900) * 0.045));
+        if (d <= TH && (!best || d < best.d)) {
+          best = { d, q, horiz: Math.abs(by - ay) < Math.abs(bx - ax), sg };
         }
-      }
-      S().balconyFirst = { A: startA, u: { x: ux, y: uy }, n: { x: nx, y: ny } };
-      S().mode = 'balcony';
+      });
+      return best;
+    };
+    const hit = nearestWall();
+
+    if (!S().balconyStart) {
+      if (!hit) { W.setStatus('阳台：起点必须点在墙线上（55px 内）'); return; }
+      const gq = window.snapGridPt ? window.snapGridPt(hit.q) : { ...hit.q };
+      if (hit.horiz) gq.y = hit.q.y; else gq.x = hit.q.x;
+      gq.x = Math.round(gq.x / 50) * 50;
+      gq.y = Math.round(gq.y / 50) * 50;
+      pushUndo();
+      splitAtPointInAll(gq, false);
+      S().balconyStart = { ...gq };
+      S().balconyPrev = { ...gq };
+      S().balconyGid = 'balc' + Date.now();
       W.render();
-      W.setStatus('阳台：再点图形内部一点作为对角');
+      W.setStatus('阳台：继续点转折点（正交），最后点墙上结束');
       return;
     }
-    const bf = S().balconyFirst;
-    S().balconyFirst = null;
-    const gp = window.snapGridPt ? window.snapGridPt(ipb) : ipb;
-    const du = (gp.x - bf.A.x) * bf.u.x + (gp.y - bf.A.y) * bf.u.y;
-    let dn = (gp.x - bf.A.x) * bf.n.x + (gp.y - bf.A.y) * bf.n.y;
-    if (dn < 0) { dn = -dn; bf.n = { x: -bf.n.x, y: -bf.n.y }; }
-    if (Math.abs(du) < 20 || dn < 20) { S().mode = 'select'; W.setStatus('阳台太小，已取消'); return; }
-    const P0 = { ...bf.A };
-    const P1 = { x: P0.x + bf.u.x * du, y: P0.y + bf.u.y * du };
-    const P3 = { x: P0.x + bf.n.x * dn, y: P0.y + bf.n.y * dn };
-    const P2 = { x: P3.x + bf.u.x * du, y: P3.y + bf.u.y * du };
-    pushUndo();
-    // 阳台可能同时贴两面外墙：四个角所在的墙都要分割（并保留总长记录）
-    splitAtPointInAll(P0, true, '++');
-    splitAtPointInAll(P1, true, '++');
-    splitAtPointInAll(P3, true, '++');
-    splitAtPointInAll(P2, true, '++');
-    const gid = 'balc' + Date.now();
-    // 边若正好压在墙上（转角阳台贴两面墙），不重复画阳台边
-    const onWall = (p1, p2) => {
-      return S().segments.some(sg => {
-        if (sg.balcony || sg.stair || sg.sizhiDim || sg.neighborWall) return false;
-        const ax = sg.a.x, ay = sg.a.y, bx = sg.b.x, by = sg.b.y;
-        const dx = bx - ax, dy = by - ay;
-        const L2 = dx * dx + dy * dy || 1;
-        const dist = (p) => {
-          let tt = ((p.x - ax) * dx + (p.y - ay) * dy) / L2;
-          tt = Math.max(0, Math.min(1, tt));
-          const q = { x: ax + dx * tt, y: ay + dy * tt };
-          return Math.hypot(p.x - q.x, p.y - q.y);
-        };
-        return dist(p1) < 2 && dist(p2) < 2;
+
+    const prev = S().balconyPrev;
+
+    // 点到墙上 = 结束：终点必须与上一点正交（沿墙滑到对齐位置，滑不到就提示）
+    if (hit) {
+      const wall = hit.sg;
+      const wx0 = wall.a.x, wy0 = wall.a.y, wx1 = wall.b.x, wy1 = wall.b.y;
+      const wallHoriz = Math.abs(wy1 - wy0) < Math.abs(wx1 - wx0);
+      const endPt = { ...hit.q };
+      const near1 = (a, b) => Math.abs(a - b) < 1;
+
+      if (wallHoriz) {
+        // 墙是水平的：要么与 prev 同高（共线），要么沿墙滑到 prev.x
+        if (!near1(prev.y, endPt.y)) {
+          const lo = Math.min(wx0, wx1), hi = Math.max(wx0, wx1);
+          if (prev.x < lo - 0.5 || prev.x > hi + 0.5) {
+            W.setStatus('吸附不上：这面墙对不上上一个点，请换点或先加转折点');
+            return;
+          }
+          endPt.x = prev.x;
+        }
+      } else {
+        // 墙是垂直的：要么与 prev 同列，要么沿墙滑到 prev.y
+        if (!near1(prev.x, endPt.x)) {
+          const lo = Math.min(wy0, wy1), hi = Math.max(wy0, wy1);
+          if (prev.y < lo - 0.5 || prev.y > hi + 0.5) {
+            W.setStatus('吸附不上：这面墙对不上上一个点，请换点或先加转折点');
+            return;
+          }
+          endPt.y = prev.y;
+        }
+      }
+
+      const gid = S().balconyGid;
+      S().segments.push({
+        a: { ...prev }, b: { ...endPt }, len: null,
+        adj: (window.defAdj ? window.defAdj() : ''),
+        balcony: true, balconyId: gid, balconyLabel: true,
       });
-    };
-    const edges = [[P0, P3], [P3, P2], [P2, P1]];
-    let added = 0;
-    edges.forEach(([a1, b1], k) => {
-      if (onWall(a1, b1)) return;
-      added++;
-      S().segments.push({ a: { ...a1 }, b: { ...b1 }, len: null, adj: (window.defAdj ? window.defAdj() : ''), balcony: true, balconyId: gid, balconyLabel: k === 2 });
+      pushUndo();
+      splitAtPointInAll(endPt, false);
+      const cnt = S().segments.filter(sg => sg.balcony && sg.balconyId === gid).length;
+      S().balconyStart = null;
+      S().balconyPrev = null;
+      S().balconyGid = null;
+      S().mode = 'select';
+      W.render(); W.refreshList();
+      W.setStatus('阳台已生成（' + cnt + ' 段折线，墙面已分段）');
+      return;
+    }
+
+    // 自由点：正交约束（取移动大的方向对齐）
+    const g = window.snapGridPt ? window.snapGridPt(ip) : ip;
+    let cur;
+    const dx = Math.abs(g.x - prev.x), dy = Math.abs(g.y - prev.y);
+    if (dx >= dy) cur = { x: Math.round(g.x / 50) * 50, y: prev.y };
+    else cur = { x: prev.x, y: Math.round(g.y / 50) * 50 };
+    if (Math.abs(cur.x - prev.x) < 1 && Math.abs(cur.y - prev.y) < 1) return;
+
+    S().segments.push({
+      a: { ...prev }, b: { ...cur }, len: null,
+      adj: (window.defAdj ? window.defAdj() : ''),
+      balcony: true, balconyId: S().balconyGid, balconyLabel: false,
     });
-    if (!added) S().segments.push({ a: { ...P3 }, b: { ...P2 }, len: null, adj: (window.defAdj ? window.defAdj() : ''), balcony: true, balconyId: gid, balconyLabel: true });
-    S().mode = 'select';
-    W.render(); W.refreshList();
-    W.setStatus('阳台已生成（墙面已分割），可点选阳台边输入长度');
+    S().balconyPrev = cur;
+    W.render();
+    W.setStatus('阳台：继续点（正交），点墙上结束');
     return;
   }
 
@@ -1318,9 +1329,11 @@ cv.addEventListener('pointermove', (e) => {
     const pts = [...S().pointers.values()];
     const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
     const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+    // 先缩放（zoomAt 内部会重算 tx/ty 保证缩放中心不动），再叠加双指平移
+    if (S().pinch.d > 10) W.zoomAt(mid, d / S().pinch.d);
     S().view.tx += mid.x - S().pinch.mid.x;
     S().view.ty += mid.y - S().pinch.mid.y;
-    if (S().pinch.d > 10) W.zoomAt(mid, d / S().pinch.d);
+    W.render();
     S().pinch.d = d; S().pinch.mid = mid;
     S().moved = true;
     return;
@@ -1521,15 +1534,37 @@ $('btnBleLog').onclick = () => {
 };
 
 $('btnZoomIn').onclick = () => {
-  if (!S().img) { W.setStatus('先打开图纸'); return; }
   const r = cv.getBoundingClientRect();
   W.zoomAt({ x: r.width / 2, y: r.height / 2 }, 1.25);
 };
 $('btnZoomOut').onclick = () => {
-  if (!S().img) { W.setStatus('先打开图纸'); return; }
   const r = cv.getBoundingClientRect();
   W.zoomAt({ x: r.width / 2, y: r.height / 2 }, 0.8);
 };
+// 鼠标滚轮缩放：全局监听（鼠标在工具栏/空白处也能缩）
+(function () {
+  if (!window.addEventListener) return;
+  window.addEventListener('wheel', (e) => {
+    const t = e.target;
+    // 面板列表、模态框内部正常滚动，不抢
+    if (t && t.closest && t.closest('.list, #panel, #projModal, #photoSheetModal, #nbrModal, #pdfPageModal, #roofPickModal')) {
+      return;
+    }
+    e.preventDefault();
+    const r = cv.getBoundingClientRect();
+    const pt = { x: e.clientX - r.left, y: e.clientY - r.top };
+    W.zoomAt(pt, e.deltaY < 0 ? 1.12 : 0.89);
+    const pct = Math.round((S().view.scale || 1) * 100);
+    W.setStatus('缩放 ' + pct + '%（滚轮缩放，适应=铺满）');
+    const dbg = document.getElementById('wheelDbg');
+    if (dbg && dbg.style.display !== 'none') {
+      dbg.textContent = 'deltaY=' + Math.round(e.deltaY) +
+        '\n目标=' + (t ? (t.tagName + (t.id ? '#' + t.id : '')) : '?') +
+        '\n指针=' + Math.round(e.clientX) + ',' + Math.round(e.clientY) +
+        '\n缩放=' + pct + '%';
+    }
+  }, { passive: false });
+})();
 $('btnCropClear').onclick = () => { S().crop = null; W.setStatus('已清除框选'); W.render(); };
 $('btnInputLen').onclick = () => {
   const it = W.itemOf(S().selected);
