@@ -10,6 +10,8 @@ window.snapGridPt = snapGridPt;
 
 const S = {
   heights: {},
+  curStruct: 'A',
+  balconyStart: null, balconyPrev: null, balconyGid: null,   // 当前楼层的结构类型 A/B/C
   photoBind: { door: null, walls: [], structure: {}, stair: null, thick: null },
   photoTarget: null,
   img: null,            // 已画到离屏 canvas 的图纸
@@ -77,8 +79,31 @@ function resizeCanvas() {
 }
 
 function fitView() {
-  if (!S.img) return;
   const r = cv.getBoundingClientRect();
+  if (!S.img) {
+    // 手绘/宅基地模式：按图形范围自适应（缩放 + 居中）
+    let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+    const push = (p) => {
+      if (!p) return;
+      minx = Math.min(minx, p.x); maxx = Math.max(maxx, p.x);
+      miny = Math.min(miny, p.y); maxy = Math.max(maxy, p.y);
+    };
+    (S.segments || []).forEach((sg) => { push(sg && sg.a); push(sg && sg.b); });
+    (S.notes || []).forEach((nt) => { push(nt && nt.pos); push(nt && nt.a); push(nt && nt.b); });
+    (S.totals || []).forEach((t) => { push(t && t.a); push(t && t.b); });
+    if (!isFinite(minx) || maxx <= minx || maxy <= miny) {
+      S.view.scale = 1; S.view.tx = 0; S.view.ty = 0; render(); return;
+    }
+    const bw = Math.max(1, maxx - minx), bh = Math.max(1, maxy - miny);
+    const k = Math.min(r.width / bw, r.height / bh) * 0.85;
+    S.view.scale = Math.min(20, Math.max(0.05, k));
+    const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
+    S.view.tx = r.width / 2 - cx * S.view.scale;
+    S.view.ty = r.height / 2 - cy * S.view.scale;
+    S.view.rot = 0;
+    render();
+    return;
+  }
   const s = Math.min(r.width / S.img.width, r.height / S.img.height) * 0.95;
   S.view.scale = s;
   S.view.tx = r.width / 2;
@@ -94,7 +119,10 @@ function rotPoint(x, y) {
 }
 
 function i2s(p) {
-  if (!S.img) return { x: p.x, y: p.y };
+  if (!S.img) {
+    const k = S.view.scale || 1;
+    return { x: p.x * k + (S.view.tx || 0), y: p.y * k + (S.view.ty || 0) };
+  }
   const vx = (p.x - S.img.width / 2) * S.view.scale;
   const vy = (p.y - S.img.height / 2) * S.view.scale;
   const q = rotPoint(vx, vy);
@@ -102,7 +130,10 @@ function i2s(p) {
 }
 
 function s2i(p) {
-  if (!S.img) return { x: p.x, y: p.y };
+  if (!S.img) {
+    const k = S.view.scale || 1;
+    return { x: (p.x - (S.view.tx || 0)) / k, y: (p.y - (S.view.ty || 0)) / k };
+  }
   const dx = p.x - S.view.tx, dy = p.y - S.view.ty;
   const rad = -S.view.rot * Math.PI / 180;
   const c = Math.cos(rad), s = Math.sin(rad);
@@ -111,6 +142,15 @@ function s2i(p) {
 }
 
 function zoomAt(pt, factor) {
+  if (!S.img) {
+    const before = s2i(pt);
+    S.view.scale = Math.min(20, Math.max(0.05, (S.view.scale || 1) * factor));
+    const k = S.view.scale;
+    S.view.tx = pt.x - before.x * k;
+    S.view.ty = pt.y - before.y * k;
+    render();
+    return;
+  }
   const before = s2i(pt);
   S.view.scale = Math.min(20, Math.max(0.05, S.view.scale * factor));
   const rad = S.view.rot * Math.PI / 180;
