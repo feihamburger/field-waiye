@@ -6,7 +6,7 @@
 <title>外业测量 · 平板版</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#123a63">
-<link rel="stylesheet" href="style.css?v=269">
+<link rel="stylesheet" href="style.css?v=278">
 </head>
 <body>
 <header id="top">
@@ -20,7 +20,9 @@
     <option value="jg">竣工图识别</option>
     <option value="unordered">无序识别</option>
   </select>
-  <span id="appVer" class="ver">v160</span>
+  <span id="appVer" class="ver">v270</span>
+  <button id="btnProj" class="projbtn">工程</button>
+  <span id="projTitle" class="projtitle">未命名</span>
   <span id="status" class="status">未加载图纸</span>
   <span id="bleState" class="ble">蓝牙未连接</span>
   <button id="btnBleToggle">连接</button>
@@ -197,6 +199,7 @@
   <button id="btnZhUndo">撤回</button>
   <button id="btnZhFloors">层数</button>
   <select id="zhFloorSel"></select>
+  <select id="zhStruct" title="本层结构（A/B/C）"><option value="A">A</option><option value="B">B</option><option value="C">C</option></select>
       <button id="btnZhSelect">点选</button>
 </div>
 <div id="moreRow">
@@ -247,6 +250,24 @@
     <button id="photoModalClose">关闭</button>
   </div>
 </div>
+<div id="projModal">
+  <div class="pj-box">
+    <div class="pj-head">
+      <span class="pj-title">工程列表</span>
+      <span id="projUsage" class="pj-usage"></span>
+    </div>
+    <div class="pj-bar">
+      <button id="projNew">新建</button>
+      <button id="projImport">导入 zip</button>
+      <button id="projExportSel">导出所选</button>
+      <button id="projClean">清理旧工程</button>
+      <button id="projClose">关闭</button>
+    </div>
+    <div id="projList" class="pj-list"></div>
+  </div>
+</div>
+<input type="file" id="projImportFile" accept=".zip,application/zip" hidden>
+<div id="wheelDbg" style="position:fixed;right:12px;top:70px;background:rgba(0,0,0,.82);color:#7CFC00;font:12px/1.6 Consolas,monospace;padding:8px 10px;border-radius:6px;z-index:9999;display:none;white-space:pre;pointer-events:none"></div>
 <pre id="bleLog" style="display:none;margin:0;padding:6px 10px;max-height:160px;overflow:auto;background:#0b1b2b;color:#9fe;font-size:12px;white-space:pre-wrap;"></pre>
 <section id="panel" class="collapsed">
   <div class="panel-head">
@@ -258,26 +279,30 @@
 
 <script src="lib/pdf.min.js"></script>
 <script src="lib/jspdf.umd.min.js"></script>
-<script src="lib/exceljs.min.js?v=269"></script>
+<script src="lib/exceljs.min.js?v=278"></script>
 <script src="lib/mqtt.min.js"></script>
-<script src="js/relay.js?v=269"></script>
-<script src="js/geo.js?v=269"></script>
-<script src="js/defaults.js?v=269"></script>
-<script src="js/state.js?v=269"></script>
-<script src="js/unordered-matcher.js?v=269"></script>
-<script src="js/ble-proto.js?v=269"></script>
-<script src="js/ble.js?v=269"></script>
-<script src="js/export.js?v=269"></script>
-<script src="js/recognize.js?v=269"></script>
-<script src="js/ui.js?v=269"></script>
-<script src="js/unordered.js?v=269"></script>
-<script src="js/jg-vector.js?v=269"></script>
-<script src="js/jg.js?v=269"></script>
-<script src="js/compass.js?v=269"></script>
-<script src="js/draw-tools.js?v=269"></script>
-<script src="js/interactions.js?v=269"></script>
-<script src="js/sign.js?v=269"></script>
-<script src="js/selfcheck.js?v=269"></script>
-<script src="app.js?v=269"></script>
+<script src="js/relay.js?v=278"></script>
+<script src="js/geo.js?v=278"></script>
+<script src="js/defaults.js?v=278"></script>
+<script src="js/state.js?v=278"></script>
+<script src="js/unordered-matcher.js?v=278"></script>
+<script src="js/ble-proto.js?v=278"></script>
+<script src="js/ble.js?v=278"></script>
+<script src="js/export.js?v=278"></script>
+<script src="js/recognize.js?v=278"></script>
+<script src="js/ui.js?v=278"></script>
+<script src="js/unordered.js?v=278"></script>
+<script src="js/jg-vector.js?v=278"></script>
+<script src="js/jg.js?v=278"></script>
+<script src="js/compass.js?v=278"></script>
+<script src="js/draw-tools.js?v=278"></script>
+<script src="lib/fflate.min.js?v=278"></script>
+<script src="js/store.js?v=278"></script>
+<script src="js/package.js?v=278"></script>
+<script src="js/projects.js?v=278"></script>
+<script src="js/interactions.js?v=278"></script>
+<script src="js/sign.js?v=278"></script>
+<script src="js/selfcheck.js?v=278"></script>
+<script src="app.js?v=278"></script>
 </body>
 </html>
