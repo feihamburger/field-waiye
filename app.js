@@ -293,7 +293,7 @@
   }, 700);
 
   const verEl = document.getElementById('appVer');
-  if (verEl) verEl.textContent = 'v269';
+  if (verEl) verEl.textContent = 'v278';
   if (location.search.includes('relaytest')) setTimeout(() => {
     window.RELAY.init({
       onStatus: (s) => setStatus('RELAY ' + s),
@@ -891,6 +891,115 @@
     const n = document.querySelectorAll('#pdfPageList button').length;
     setStatus('PDFPAGEUI open=' + document.getElementById('pdfPageModal').classList.contains('open') + ' buttons=' + n);
   }, 900);
+
+  // ---------- 工程列表 / 本地存储 / 自动保存 ----------
+  if (window.PROJ) {
+    const btnProj = $('btnProj');
+    if (btnProj) btnProj.onclick = () => window.PROJ.openModal();
+
+    window.PROJ.init();
+
+    // 变化检测：图形/照片有改动就延迟保存
+    let lastSig = '';
+    function photoSig(pb) {
+      if (!pb) return 0;
+      let n = 0;
+      if (pb.door && pb.door.url) n += pb.door.url.length;
+      (pb.walls || []).forEach(w => { if (w && w.url) n += w.url.length; });
+      Object.keys(pb.structure || {}).forEach(k => {
+        const it = pb.structure[k];
+        if (it && it.url) n += it.url.length;
+      });
+      if (pb.stair && pb.stair.url) n += pb.stair.url.length;
+      if (pb.thick && pb.thick.url) n += pb.thick.url.length;
+      return n;
+    }
+    setInterval(() => {
+      if (!window.PROJ.currentId) return;
+      let sig;
+      try {
+        sig = JSON.stringify({
+          f: S.floors, s: S.segments, n: S.notes, d: S.doors,
+          z: S.sizhi, t: S.totals, h: S.heights,
+          c: S.floorCount, i: String(S.floorIdx), p: photoSig(S.photoBind),
+        });
+      } catch (e) { return; }
+      if (sig !== lastSig) {
+        lastSig = sig;
+        window.PROJ.scheduleSave();
+      }
+    }, 3000);
+  }
+
+  if (location.search.includes('storetest')) {
+    setStatus('STORE:PROJ=' + (!!window.PROJ) + ' STORE=' + (!!window.STORE) + ' PKG=' + (!!window.PKG) + ' FF=' + (!!window.fflate));
+  }
+  if (location.search.includes('storetest')) setTimeout(async () => {
+    const out = [];
+    try {
+      out.push('id=' + (window.PROJ.currentId || 'none'));
+      const before = await window.STORE.listProjects();
+      out.push('projects=' + before.length);
+
+      S.app = 'zh'; S.floorCount = 2; S.floorIdx = 1;
+      S.segments = [
+        { a: { x: 250, y: 550 }, b: { x: 1050, y: 550 }, len: 12.15, adj: '+0+0' },
+        { a: { x: 1050, y: 550 }, b: { x: 1050, y: 1150 }, len: 6.58, adj: '+0+0' },
+      ];
+      S.notes = []; S.doors = []; S.totals = []; S.sizhi = null;
+      S.floors = { 1: { segments: S.segments, notes: [], doors: [], sizhi: null, totals: [] } };
+      window.PROJ.scheduleSave();
+      await window.PROJ.flush();
+
+      const data = await window.STORE.loadProject(window.PROJ.currentId);
+      const fl = data && data.floors && data.floors[1];
+      out.push('savedSeg=' + (fl ? fl.segments.length : -1));
+
+      const built = await window.PKG.buildZip(data, 'test');
+      out.push('zipBytes=' + built.blob.size);
+      out.push('manifestSeg=' + built.manifest.segments);
+
+      const after = await window.STORE.listProjects();
+      out.push('after=' + after.length);
+    } catch (e) {
+      out.push('ERR=' + e.message);
+    }
+    setStatus('STORETEST ' + out.join(' | '));
+  }, 1500);
+
+  if (location.search.includes('proj=1') && window.PROJ) {
+    setTimeout(() => { try { window.PROJ.openModal(); } catch (e) {} }, 800);
+  }
+  if (location.search.includes('export=1') && window.PROJ) {
+    setTimeout(async () => {
+      try {
+        if (!window.PROJ.currentId) { setStatus('无工程可导出'); return; }
+        const fn = await window.PROJ.exportOne(window.PROJ.currentId);
+        setStatus('已导出：' + fn);
+      } catch (e) { setStatus('导出失败：' + e.message); }
+    }, 1500);
+  }
+
+
+  // ---------- 禁止浏览器级缩放（只保留画布内缩放） ----------
+  try {
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => {
+      document.addEventListener(ev, (e) => { e.preventDefault(); }, { passive: false });
+    });
+    window.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey) e.preventDefault();   // Ctrl+滚轮 = 页面缩放，屏蔽
+    }, { passive: false });
+  } catch (e) {}
+
+
+  // 滚轮诊断：?wheeldebug=1 时显示信号
+  if (location.search.includes('wheeldebug')) {
+    const dbg = document.getElementById('wheelDbg');
+    if (dbg) {
+      dbg.style.display = 'block';
+      dbg.textContent = '滚轮诊断已开启\n在页面上滚一下试试';
+    }
+  }
 
   window.__ready = true;
 })();
