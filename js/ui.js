@@ -29,9 +29,64 @@ function thicknessMOf(it) {
   return thicknessM();
 }
 
+// 把 adj 拆成左右两半：+0+0 / +0+ / ++0 / ++
+function splitAdjUI(adj) {
+  const a = String(adj == null ? '' : adj);
+  if (!a) return { left: '', right: '' };
+  if (a.length === 4) return { left: a.slice(0, 2), right: a.slice(2) };
+  if (a.length === 3) {
+    if (a.charAt(1) === '0') return { left: a.slice(0, 2), right: a.slice(2) };
+    return { left: a.slice(0, 1), right: a.slice(1) };
+  }
+  if (a.length === 2) return { left: a.slice(0, 1), right: a.slice(1) };
+  return { left: a, right: '' };
+}
+
+// 找线段某一端的"正交邻线"厚度（cm）
+function neighborThickCm(it, which, allSegs) {
+  const pt = which === 'A' ? it.a : it.b;
+  if (!pt) return null;
+  const dx = it.b.x - it.a.x, dy = it.b.y - it.a.y;
+  const L = Math.hypot(dx, dy) || 1;
+  const ux = dx / L, uy = dy / L;
+  let found = null;
+  let fallback = null;
+  (allSegs || []).forEach((sg) => {
+    if (!sg || sg === it || !sg.a || !sg.b) return;
+    if (sg.sizhiDim || sg.neighborWall) return;
+    const nearA = Math.hypot(sg.a.x - pt.x, sg.a.y - pt.y) < 1.5;
+    const nearB = Math.hypot(sg.b.x - pt.x, sg.b.y - pt.y) < 1.5;
+    if (!nearA && !nearB) return;
+    const sx = sg.b.x - sg.a.x, sy = sg.b.y - sg.a.y;
+    const sl = Math.hypot(sx, sy) || 1;
+    const dot = Math.abs((ux * sx + uy * sy) / sl);
+    // 垂直（|cos| 接近 0）
+    if (dot > 0.2) {
+      // 平行/斜接：只作为兜底候选（不覆盖正交结果）
+      if (fallback == null && sg.thickCm != null && !isNaN(sg.thickCm)) fallback = sg.thickCm;
+      return;
+    }
+    if (sg.thickCm != null && !isNaN(sg.thickCm)) found = sg.thickCm;
+  });
+  return found != null ? found : fallback;
+}
+
 function corrected(it) {
   if (it.len == null) return null;
-  return it.len + nPlus(it.adj) * thicknessMOf(it);
+  const all = (typeof Sget === 'function' ? (Sget().segments || []) : []);
+  const sp = splitAdjUI(it.adj);
+  let add = 0;
+  const selfCm = thicknessMOf(it) * 100;   // 本段兜底（cm）
+
+  if (sp.left === '+') {
+    const t = neighborThickCm(it, 'A', all);
+    add += ((t != null ? t : selfCm) / 100);
+  }
+  if (sp.right === '+') {
+    const t = neighborThickCm(it, 'B', all);
+    add += ((t != null ? t : selfCm) / 100);
+  }
+  return it.len + add;
 }
 
 function totalOk(tt) {
@@ -58,7 +113,7 @@ function refreshList() {
     const div = document.createElement('div');
     div.className = 'row' + (S.selected && S.selected.kind === 'seg' && S.selected.idx === i ? ' sel' : '');
     const val = sg.len == null ? '?' : sg.len.toFixed(3) + ' m';
-    const corr = sg.len != null && sg.adj ? ` → ${corrected(sg).toFixed(3)} m` : '';
+    const corr = sg.len != null && sg.adj ? ` → ${corrected(sg).toFixed(4)} m` : '';
     const ph = sg.photo ? ' 📷' : '';
     div.innerHTML = `<span>段${i + 1}<span class="tag"> ${sg.adj || ''}${ph}</span></span>
                      <span class="val">${val}${corr}</span>`;
