@@ -65,7 +65,11 @@
       }
     } catch (e) {}
     if (window.WS && window.WS.refreshList) window.WS.refreshList();
-    const fsel = document.getElementById('zhFloor');
+    // 刷新楼层下拉（先重建选项，再选当前层）
+    try {
+      if (window.UOR && window.UOR.zhUpdateFloorSel) window.UOR.zhUpdateFloorSel();
+    } catch (e) {}
+    const fsel = document.getElementById('zhFloorSel');
     if (fsel) fsel.value = String(S.floorIdx);
     if (window.UOR && window.UOR.updateModeBars) { try { window.UOR.updateModeBars(); } catch (e) {} }
   }
@@ -89,7 +93,8 @@
     try { localStorage.setItem('waice_lastProject', id); } catch (e) {}
   }
 
-  async function create(name) {
+  async function create(name, opts) {
+    opts = opts || {};
     if (currentId) await flush();
     const rec = await window.STORE.createProject(name || ('工程' + new Date().getDate()));
     setCurrent(rec.id);
@@ -102,11 +107,28 @@
     S.segments = []; S.notes = []; S.doors = []; S.totals = [];
     S.sizhi = null; S.multi = []; S.undo = []; S.selected = null;
     S.photoBind = { door: null, walls: [], structure: {}, stair: null, thick: null };
-    S.houseNo = '';
+    S.houseNo = opts.houseNo || '';
     S.heights = {};
-    S.floorCount = keepFloors;
+    S.floorCount = Math.max(1, parseInt(opts.floors, 10) || keepFloors || 1);
     S.floorIdx = 1;
+    S.app = opts.mode || 'zh';
+    S.curStruct = 'A';
     if (keepThick != null) S.thick = keepThick;
+    // 预创建空楼层（列表完整；切层时若为空会自动从下层复制）
+    S.floors = {};
+    for (let i = 1; i <= S.floorCount; i++) {
+      S.floors[i] = { segments: [], notes: [], doors: [], sizhi: null, totals: [], struct: 'A' };
+    }
+    // 3 层及以上共用 2 层的数据（同一引用）
+    for (let i = 3; i <= S.floorCount; i++) S.floors[i] = S.floors[2];
+    S.floors['roof'] = { segments: [], notes: [], doors: [], sizhi: null, totals: [], struct: 'A' };
+    // 刷新模式工具栏（zhBar 等显隐）+ 楼层下拉
+    try {
+      if (window.UOR && window.UOR.updateModeBars) window.UOR.updateModeBars();
+      if (window.UOR && window.UOR.zhUpdateFloorSel) window.UOR.zhUpdateFloorSel();
+      const ms = document.getElementById('appModeSel');
+      if (ms) ms.value = S.app || 'zh';
+    } catch (e) { console.warn('刷新工具栏失败', e); }
     await window.STORE.saveProject(rec.id, window.STORE.snapshot());
     updateTitle();
     if (window.WS && window.WS.render) window.WS.render();
@@ -140,6 +162,8 @@
     if (id === currentId) {
       currentId = null; currentName = '';
       updateTitle();
+      const all = await window.STORE.listProjects();
+      if (!all.length) { setTimeout(() => { openModal(true); }, 300); }
     }
     renderList();
     setStatus('已删除：' + rec.name);
@@ -197,7 +221,12 @@
         if (data) await window.PKG.exportProject(data, p.name);
         await window.STORE.deleteProject(p.id);
         ok++;
-        if (p.id === currentId) { currentId = null; currentName = ''; updateTitle(); }
+        if (p.id === currentId) {
+          currentId = null; currentName = ''; updateTitle();
+          // 删掉当前工程 → 退回启动页
+          const all = await window.STORE.listProjects();
+          if (!all.length) { setTimeout(() => { openModal(true); }, 300); }
+        }
       } catch (e) {
         console.warn('清理失败', p.name, e);
       }
@@ -329,15 +358,64 @@
     return String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   }
 
-  async function openModal() {
+  async function openModal(startup) {
     const m = $('projModal');
-    if (m) m.classList.add('open');
+    if (m) {
+      m.classList.add('open');
+      if (startup) m.classList.add('startup');
+      else m.classList.remove('startup');
+    }
     await renderList();
   }
 
   function closeModal() {
     const m = $('projModal');
+    if (!m) return;
+    // 启动页（无工程）不允许关闭
+    if (m.classList.contains('startup') && !currentId) return;
+    m.classList.remove('open');
+    m.classList.remove('startup');
+  }
+
+  function isStartup() {
+    const m = $('projModal');
+    return !!(m && m.classList.contains('startup'));
+  }
+
+
+  // ---------- 新建工程弹窗 ----------
+  function openNewDialog() {
+    const m = $('newProjModal');
+    if (!m) return;
+    const hn = $('npHouseNo');
+    const fl = $('npFloors');
+    const md = $('npMode');
+    if (hn) hn.value = '';
+    if (fl) fl.value = '3';
+    if (md) md.value = 'zh';
+    m.classList.add('open');
+    setTimeout(() => { try { hn && hn.focus(); } catch (e) {} }, 80);
+  }
+
+  function closeNewDialog() {
+    const m = $('newProjModal');
     if (m) m.classList.remove('open');
+  }
+
+  async function confirmNew() {
+    const hn = ($('npHouseNo') && $('npHouseNo').value || '').trim();
+    const fl = parseInt(($('npFloors') && $('npFloors').value) || '3', 10) || 3;
+    const md = ($('npMode') && $('npMode').value) || 'zh';
+    if (!hn) {
+      alert('请填写门牌号');
+      return;
+    }
+    const dd = new Date();
+    const name = hn + '-' + (dd.getMonth() + 1) + '.' + dd.getDate();
+    closeNewDialog();
+    await create(name, { houseNo: hn, floors: fl, mode: md });
+    closeModal();
+    setStatus('已新建：' + name + '（' + fl + ' 层）');
   }
 
   // ---------- 初始化 ----------
@@ -345,15 +423,7 @@
     const m = $('projModal');
     if (!m) return;
 
-    $('projNew').onclick = async () => {
-      const dd = new Date();
-      const def = (window.WS.S.houseNo || '') + (window.WS.S.houseNo ? '-' : '') +
-        (dd.getMonth() + 1) + '.' + dd.getDate();
-      const name = prompt('工程名称（门牌-日期）', def);
-      if (name === null) return;
-      await create(name.trim() || def);
-      closeModal();
-    };
+    $('projNew').onclick = () => openNewDialog();
 
     $('projImport').onclick = () => {
       const inp = $('projImportFile');
@@ -384,10 +454,19 @@
 
     $('projClose').onclick = closeModal;
 
+    const npOk = $('npOk');
+    if (npOk) npOk.onclick = () => { confirmNew().catch((e) => alert('新建失败：' + e.message)); };
+    const npCancel = $('npCancel');
+    if (npCancel) npCancel.onclick = closeNewDialog;
+    const npHouse = $('npHouseNo');
+    if (npHouse) {
+      npHouse.onkeydown = (e) => { if (e.key === 'Enter') npOk && npOk.click(); };
+    }
+
     const bClean = $('projClean');
     if (bClean) bClean.onclick = () => cleanupOld();
 
-    // 启动时恢复上次工程
+    // 启动：有工程自动进上次；没有则显示启动页（强制建工程）
     (async () => {
       try {
         const last = localStorage.getItem('waice_lastProject');
@@ -396,9 +475,12 @@
           await open(last);
         } else if (all.length) {
           await open(all[0].id);
+        } else {
+          await openModal(true);   // 启动页
         }
       } catch (e) {
         console.warn('恢复工程失败', e);
+        try { await openModal(true); } catch (e2) {}
       }
     })();
   }
@@ -407,6 +489,7 @@
   window.PROJ = {
     init, open, create, rename, remove, exportOne, exportSelected, importZip,
     cleanupOld, renderList, openModal, closeModal, flush, scheduleSave,
+    openNewDialog, closeNewDialog, confirmNew, isStartup,
     get currentId() { return currentId; },
     get currentName() { return currentName; },
     set currentId(v) { currentId = v; if (v) localStorage.setItem('waice_lastProject', v); },
