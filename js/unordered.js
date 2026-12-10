@@ -151,14 +151,23 @@ function rotateZhShape() {
 }
 
 function bindZhBar() {
-  const r = document.getElementById('btnZhRect');
-  const c = document.getElementById('btnZhCut');
-  if (r) r.onclick = () => buildZhShape('rect');
-  if (c) c.onclick = () => buildZhShape('notch');
+  // 形状：下拉选一次，生成后自动复位（防误触重复生成）
+  const shapeSel = document.getElementById('zhShapeSel');
+  if (shapeSel) {
+    shapeSel.onchange = () => {
+      const v = shapeSel.value;
+      shapeSel.value = '';   // 立即复位
+      if (!v) return;
+      const S0 = hooks.getState();
+      if ((S0.segments || []).length) {
+        const ok = window.confirm('已有图形，重新选形状会覆盖，确定吗？');
+        if (!ok) return;
+      }
+      buildZhShape(v);
+    };
+  }
   const rot = document.getElementById('btnZhRot');
   if (rot) rot.onclick = rotateZhShape;
-  const tr = document.getElementById('btnZhTrap');
-  if (tr) tr.onclick = () => buildZhShape('trap');
   const td = document.getElementById('btnZhToDraw');
   if (td) td.onclick = () => {
     S().zhDrawing = true;
@@ -454,11 +463,80 @@ function zhSwitchFloor(target) {
   const snapCur = zhSnapshot();
   if (typeof cur === 'number' && cur >= 3 && S.floors[curKey]) Object.assign(S.floors[curKey], snapCur);
   else S.floors[curKey] = snapCur;
+  // 写的是 2 层 → 3 层及以上跟着指向同一份
+  if (String(curKey) === '2') {
+    for (let i = 3; i <= (S.floorCount || 1); i++) S.floors[i] = S.floors[2];
+  }
 
-  let st = S.floors[target];
+  // 3 层及以上：共用 2 层的数据（公私房楼上只测一层）
+  const shareFloor2 = (typeof target === 'number' && target >= 3);
+  let st = shareFloor2 ? S.floors[2] : S.floors[target];
+  // 目标层不存在 或 是空层 → 从当前层复制
+  const isEmpty = !st || !(st.segments && st.segments.length);
+  if (isEmpty && String(target) !== '1') {
+    const srcSnap = zhSnapshot();
+    // 长度不继承（楼上没法实测 1 层的长度，要重新量）
+    let copied = (srcSnap.segments || []).map((sg) => ({
+      ...sg, a: { ...sg.a }, b: { ...sg.b }, len: null,
+    }));
+    const isRoof = String(target) === 'roof';
+    if (isRoof) {
+      // 天面：去掉内部线（adj 为 ++ 的），只留轮廓
+      copied = copied.filter((sg) => sg.adj !== '++');
+    }
+    // 自动补内部一横一竖（内宽/内长），前提不是天面、且源层没有内部线
+    try {
+      const base = copied.filter((sg) => !sg.balcony && !sg.stair && !sg.neighborWall && !sg.sizhiDim);
+      if (!isRoof && base.length >= 3) {
+        const bx = zhBBox(base);
+        // 内部线特征：横穿整个建筑（长度接近跨度），且不贴 bbox 边
+        const inner = (sg) => {
+          const mx = (sg.a.x + sg.b.x) / 2, my = (sg.a.y + sg.b.y) / 2;
+          const onEdge = Math.abs(mx - bx.minx) < 2 || Math.abs(mx - bx.maxx) < 2 ||
+                         Math.abs(my - bx.miny) < 2 || Math.abs(my - bx.maxy) < 2;
+          if (onEdge) return false;
+          const len = Math.hypot(sg.b.x - sg.a.x, sg.b.y - sg.a.y);
+          const horiz = Math.abs(sg.a.y - sg.b.y) < 1;
+          const span = horiz ? (bx.maxx - bx.minx) : (bx.maxy - bx.miny);
+          return len > span * 0.8;   // 缺角短边不算内部线
+        };
+        const hasInner = copied.some(inner);
+        if (!hasInner) {
+          copied.push({
+            a: { x: bx.minx + 40, y: bx.cy }, b: { x: bx.maxx - 40, y: bx.cy },
+            len: null, adj: '++', thickCm: null,
+          });
+          copied.push({
+            a: { x: bx.cx, y: bx.miny + 40 }, b: { x: bx.cx, y: bx.maxy - 40 },
+            len: null, adj: '++', thickCm: null,
+          });
+        }
+      }
+    } catch (e) { console.warn('补内部线失败', e); }
+    st = {
+      segments: copied,
+      notes: [], doors: [], sizhi: srcSnap.sizhi || null, totals: [],
+      struct: srcSnap.struct || 'A',
+    };
+    const key = shareFloor2 ? 2 : target;
+    S.floors[key] = st;
+    if (String(key) === '2') {
+      for (let i = 3; i <= (S.floorCount || 1); i++) S.floors[i] = st;
+    }
+    S.floorIdx = target;
+    zhApplySnap(st);
+    zhUpdateFloorSel();
+    updateModeBars();
+    hooks.render(); hooks.refreshList();
+    hooks.setStatus('已从当前层复制轮廓到 ' + (target === 'roof' ? '天面' : target + ' 层'));
+    return;
+  }
   if (!st) {
     if (target === 'roof') {
-      const segs = (S.floors[2] ? S.floors[2].segments : S.segments)
+      // 天面 = 最高层轮廓复制（去掉内部线）
+      const topKey = S.floorCount;
+      const topData = S.floors[topKey] || S.floors[2] || null;
+      const segs = (topData ? topData.segments : S.segments)
         .filter(sg => !(sg.adj === '++'));
       st = { segments: segs.map(sg => ({ a: { ...sg.a }, b: { ...sg.b }, len: null, adj: '+0+0' })), notes: [], doors: [], sizhi: null, totals: [], struct: 'A' };
     } else {
@@ -490,9 +568,12 @@ function zhSetFloors(count) {
   S.floors[2] = { segments: upper, notes: [], doors: [], sizhi: null, totals: [], struct: 'A' };
   // 三层及以上共用二层数组（改二层自动同步）
   for (let i = 3; i <= n; i++) S.floors[i] = S.floors[2];
-  // 天面：一层轮廓快照
+  // 天面：最高层轮廓快照（去掉内部线 adj=++）
+  const topData = S.floors[n] || S.floors[2] || f1;
   S.floors['roof'] = {
-    segments: f1.segments.map(sg => ({ a: { ...sg.a }, b: { ...sg.b }, len: null, adj: '+0+0' })),
+    segments: (topData.segments || [])
+      .filter(sg => sg.adj !== '++')
+      .map(sg => ({ a: { ...sg.a }, b: { ...sg.b }, len: null, adj: '+0+0' })),
     notes: [], doors: [], sizhi: null, totals: [], struct: 'A',
   };
   zhUpdateFloorSel();
@@ -519,6 +600,12 @@ if (_flBtn) _flBtn.onclick = () => {
 };
 const _flSel = document.getElementById('zhFloorSel');
 if (_flSel) _flSel.onchange = () => zhSwitchFloor(_flSel.value);
+const _syncBtn = document.getElementById('btnZhSync');
+if (_syncBtn) _syncBtn.onclick = () => zhSyncOpen();
+const _syncOk = document.getElementById('syncOk');
+if (_syncOk) _syncOk.onclick = () => zhSyncApply();
+const _syncCancel = document.getElementById('syncCancel');
+if (_syncCancel) _syncCancel.onclick = () => zhSyncClose();
 const _stSel2 = document.getElementById('zhStruct');
 if (_stSel2) {
   _stSel2.onchange = () => {
@@ -855,13 +942,122 @@ document.getElementById('uoClear').onclick = () => {
 
 
 
-  window.UOR = {
+  
+// ================= 轮廓同步 =================
+// 把当前层的墙线（不含阳台/梯屋/邻墙/四至派生线）复制到其他层
+function zhSyncOpen() {
+  const S = hooks.getState();
+  const n = S.floorCount || 1;
+  const cur = String(S.floorIdx);
+  const box = document.getElementById('syncTargets');
+  const hint = document.getElementById('syncHint');
+  const m = document.getElementById('syncModal');
+  if (!box || !m) return;
+
+  const items = [];
+  for (let i = 1; i <= n; i++) {
+    if (String(i) === cur) continue;
+    items.push({ key: String(i), label: i + ' 层' });
+  }
+  items.push({ key: 'roof', label: '天面' });
+
+  if (!items.length) {
+    hooks.setStatus('没有可同步的目标层');
+    return;
+  }
+
+  box.innerHTML = items.map((it) =>
+    '<label data-k="' + it.key + '"><input type="checkbox" value="' + it.key + '" checked>' + it.label + '</label>'
+  ).join('');
+  Array.from(box.querySelectorAll('label')).forEach((lb) => {
+    const cb = lb.querySelector('input');
+    lb.classList.toggle('on', cb.checked);
+    cb.onchange = () => lb.classList.toggle('on', cb.checked);
+  });
+
+  if (hint) {
+    const segs = (S.segments || []).filter((sg) => !sg.balcony && !sg.stair && !sg.neighborWall && !sg.sizhiDim);
+    hint.textContent = '本层 ' + segs.length + ' 条墙线将覆盖到选中层；目标层的阳台/梯屋保留不动。';
+  }
+
+  m.classList.add('open');
+}
+
+function zhSyncClose() {
+  const m = document.getElementById('syncModal');
+  if (m) m.classList.remove('open');
+}
+
+function zhSyncApply() {
+  const S = hooks.getState();
+  const box = document.getElementById('syncTargets');
+  if (!box) return;
+  const targets = Array.from(box.querySelectorAll('input:checked')).map((c) => c.value);
+  if (!targets.length) { hooks.setStatus('没有选中目标层'); return; }
+
+  const srcSegs = (S.segments || [])
+    .filter((sg) => !sg.balcony && !sg.stair && !sg.neighborWall && !sg.sizhiDim)
+    .map((sg) => ({ a: { ...sg.a }, b: { ...sg.b }, len: sg.len, adj: sg.adj, noMeasure: sg.noMeasure }));
+
+  if (!srcSegs.length) { hooks.setStatus('本层没有可同步的墙线'); return; }
+
+  S.floors = S.floors || {};
+  let done = 0, balcWarn = 0;
+
+  targets.forEach((key) => {
+    const old = S.floors[key] || {};
+    // 保留：阳台、梯屋、邻墙、四至派生线、门牌、四至、总长
+    const keep = (old.segments || []).filter((sg) => sg.balcony || sg.stair || sg.neighborWall || sg.sizhiDim);
+    const merged = srcSegs.map((sg) => ({ ...sg, a: { ...sg.a }, b: { ...sg.b } })).concat(keep);
+    S.floors[key] = {
+      segments: merged,
+      notes: old.notes || [],
+      doors: old.doors || [],
+      sizhi: old.sizhi || null,
+      totals: old.totals || [],
+      struct: old.struct || 'A',
+    };
+    // 检查保留下来的阳台是否还贴着墙
+    const walls = srcSegs;
+    keep.forEach((sg) => {
+      if (!sg.balcony) return;
+      [sg.a, sg.b].forEach((pt) => {
+        let best = Infinity;
+        walls.forEach((w) => {
+          const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
+          const L2 = dx * dx + dy * dy || 1;
+          let t = ((pt.x - w.a.x) * dx + (pt.y - w.a.y) * dy) / L2;
+          t = Math.max(0, Math.min(1, t));
+          const qx = w.a.x + dx * t, qy = w.a.y + dy * t;
+          best = Math.min(best, Math.hypot(pt.x - qx, pt.y - qy));
+        });
+        if (best > 6) { sg.syncWarn = true; balcWarn++; }
+      });
+    });
+    done++;
+  });
+
+  // 如果同步的是当前层之外，当前层不变；刷新显示
+  zhUpdateFloorSel && zhUpdateFloorSel();
+  hooks.render(); hooks.refreshList();
+  zhSyncClose();
+
+  if (balcWarn) {
+    hooks.setStatus('已同步 ' + done + ' 层；有 ' + balcWarn + ' 个阳台端点可能失效，请检查');
+  } else {
+    hooks.setStatus('已同步到 ' + done + ' 层');
+  }
+}
+
+window.UOR = {
     init(h) { hooks = h; },
     renderUnordered,
     uoMatch,
     setApp,
     updateModeBars,
     zhSetFloors: (n) => zhSetFloors(n),
+    zhSyncOpen, zhSyncClose, zhSyncApply,
+    zhUpdateFloorSel,
     rebuildSizhiDims: () => rebuildSizhiDims(),
     zhSwitchFloor: (k) => zhSwitchFloor(k),
     drawUoPreview,
