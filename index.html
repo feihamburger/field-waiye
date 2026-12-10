@@ -6,19 +6,15 @@
 <title>外业测量 · 平板版</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#123a63">
-<link rel="stylesheet" href="style.css?v=278">
+<link rel="stylesheet" href="style.css?v=307">
 </head>
 <body>
 <header id="top">
   <button id="btnOpen" class="primary">打开</button>
   <button id="btnFit">适应</button>
   <button id="btnRot">旋转</button>
-  <select id="appModeSel">
-    <option value="plan">附图识别</option>
-    <option value="sketch">手绘</option>
-  <option value="zh">农村宅基地</option>
-    <option value="jg">竣工图识别</option>
-    <option value="unordered">无序识别</option>
+  <select id="appModeSel" title="当前模式（工程创建时确定）">
+    <option value="zh">农村宅基地</option>
   </select>
   <span id="appVer" class="ver">v270</span>
   <button id="btnProj" class="projbtn">工程</button>
@@ -71,10 +67,9 @@
   <label class="thick">墙厚 <input id="thick" type="number" inputmode="numeric" value="20"></label>
   <select id="adj">
     <option value="+0+0">+0+0</option>
+    <option value="+0+">+0+</option>
+    <option value="++0">++0</option>
     <option value="++">++</option>
-    <option value="+-">+-</option>
-    <option value="-+">-+</option>
-    <option value="--">--</option>
   </select>
   <button id="btnAutoAcc">累加:关</button>
   <button id="btnAccMinus">减一笔</button>
@@ -186,9 +181,12 @@
   </div>
 </div>
 <div id="zhBar" style="display:none">
-  <button id="btnZhRect">矩形</button>
-  <button id="btnZhCut">缺角四边形</button>
-  <button id="btnZhTrap">直角梯形</button>
+  <select id="zhShapeSel" title="选择户型形状（选一次生成）">
+    <option value="">形状</option>
+    <option value="rect">矩形</option>
+    <option value="notch">缺角四边形</option>
+    <option value="trap">直角梯形</option>
+  </select>
   <button id="btnZhRot">旋转90°</button>
   <button id="btnZhToDraw">转手绘</button>
   <button id="btnCompass">指北针</button>
@@ -197,6 +195,7 @@
   <button id="btnZhStair">梯屋</button>
   <button id="btnZhSizhi">四至</button>
   <button id="btnZhUndo">撤回</button>
+  <button id="btnZhSync">同步</button>
   <button id="btnZhFloors">层数</button>
   <select id="zhFloorSel"></select>
   <select id="zhStruct" title="本层结构（A/B/C）"><option value="A">A</option><option value="B">B</option><option value="C">C</option></select>
@@ -267,8 +266,60 @@
   </div>
 </div>
 <input type="file" id="projImportFile" accept=".zip,application/zip" hidden>
+<div id="numPad">
+  <div class="np-head">
+    <span id="npTitle">输入</span>
+    <span id="npValue">0</span>
+  </div>
+  <div class="np-grid">
+    <button class="np-k" data-k="7">7</button>
+    <button class="np-k" data-k="8">8</button>
+    <button class="np-k" data-k="9">9</button>
+    <button class="np-k np-fn" data-k="back">⌫</button>
+    <button class="np-k" data-k="4">4</button>
+    <button class="np-k" data-k="5">5</button>
+    <button class="np-k" data-k="6">6</button>
+    <button class="np-k np-fn" data-k="clear">C</button>
+    <button class="np-k" data-k="1">1</button>
+    <button class="np-k" data-k="2">2</button>
+    <button class="np-k" data-k="3">3</button>
+    <button class="np-k np-ok" data-k="ok">确定</button>
+    <button class="np-k np-zero" data-k="0">0</button>
+    <button class="np-k" data-k=".">.</button>
+    <button class="np-k np-fn" data-k="cancel">取消</button>
+  </div>
+</div>
+<div id="syncModal">
+  <div class="sm-box">
+    <div class="sm-title">把本层墙线同步到</div>
+    <div class="sm-hint" id="syncHint"></div>
+    <div id="syncTargets" class="sm-targets"></div>
+    <div class="sm-btns">
+      <button id="syncCancel" class="ghost">取消</button>
+      <button id="syncOk" class="primary">同步</button>
+    </div>
+  </div>
+</div>
+<div id="newProjModal">
+  <div class="np-box">
+    <div class="np-title">新建工程</div>
+    <label class="np-row">门牌号 <input id="npHouseNo" inputmode="numeric" placeholder="如 55"></label>
+    <label class="np-row">层数 <input id="npFloors" type="number" inputmode="numeric" value="3" min="1" max="9"></label>
+    <label class="np-row">模式
+      <select id="npMode">
+        <option value="zh">农村宅基地</option>
+      </select>
+    </label>
+    <div class="np-btns">
+      <button id="npCancel" class="ghost">取消</button>
+      <button id="npOk" class="primary">创建</button>
+    </div>
+  </div>
+</div>
+
 <div id="wheelDbg" style="position:fixed;right:12px;top:70px;background:rgba(0,0,0,.82);color:#7CFC00;font:12px/1.6 Consolas,monospace;padding:8px 10px;border-radius:6px;z-index:9999;display:none;white-space:pre;pointer-events:none"></div>
 <pre id="bleLog" style="display:none;margin:0;padding:6px 10px;max-height:160px;overflow:auto;background:#0b1b2b;color:#9fe;font-size:12px;white-space:pre-wrap;"></pre>
+<div id="recentBar" class="recent-bar" style="display:none"></div>
 <section id="panel" class="collapsed">
   <div class="panel-head">
     <span id="panelTitle">线段 / 注记</span>
@@ -279,30 +330,31 @@
 
 <script src="lib/pdf.min.js"></script>
 <script src="lib/jspdf.umd.min.js"></script>
-<script src="lib/exceljs.min.js?v=278"></script>
+<script src="lib/exceljs.min.js?v=307"></script>
 <script src="lib/mqtt.min.js"></script>
-<script src="js/relay.js?v=278"></script>
-<script src="js/geo.js?v=278"></script>
-<script src="js/defaults.js?v=278"></script>
-<script src="js/state.js?v=278"></script>
-<script src="js/unordered-matcher.js?v=278"></script>
-<script src="js/ble-proto.js?v=278"></script>
-<script src="js/ble.js?v=278"></script>
-<script src="js/export.js?v=278"></script>
-<script src="js/recognize.js?v=278"></script>
-<script src="js/ui.js?v=278"></script>
-<script src="js/unordered.js?v=278"></script>
-<script src="js/jg-vector.js?v=278"></script>
-<script src="js/jg.js?v=278"></script>
-<script src="js/compass.js?v=278"></script>
-<script src="js/draw-tools.js?v=278"></script>
-<script src="lib/fflate.min.js?v=278"></script>
-<script src="js/store.js?v=278"></script>
-<script src="js/package.js?v=278"></script>
-<script src="js/projects.js?v=278"></script>
-<script src="js/interactions.js?v=278"></script>
-<script src="js/sign.js?v=278"></script>
-<script src="js/selfcheck.js?v=278"></script>
-<script src="app.js?v=278"></script>
+<script src="js/relay.js?v=307"></script>
+<script src="js/geo.js?v=307"></script>
+<script src="js/defaults.js?v=307"></script>
+<script src="js/state.js?v=307"></script>
+<script src="js/unordered-matcher.js?v=307"></script>
+<script src="js/ble-proto.js?v=307"></script>
+<script src="js/ble.js?v=307"></script>
+<script src="js/export.js?v=307"></script>
+<script src="js/recognize.js?v=307"></script>
+<script src="js/ui.js?v=307"></script>
+<script src="js/unordered.js?v=307"></script>
+<script src="js/jg-vector.js?v=307"></script>
+<script src="js/jg.js?v=307"></script>
+<script src="js/compass.js?v=307"></script>
+<script src="js/draw-tools.js?v=307"></script>
+<script src="lib/fflate.min.js?v=307"></script>
+<script src="js/store.js?v=307"></script>
+<script src="js/package.js?v=307"></script>
+<script src="js/projects.js?v=307"></script>
+<script src="js/interactions.js?v=307"></script>
+<script src="js/sign.js?v=307"></script>
+<script src="js/selfcheck.js?v=307"></script>
+<script src="js/numpad.js?v=307"></script>
+<script src="app.js?v=307"></script>
 </body>
 </html>
