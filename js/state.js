@@ -283,7 +283,16 @@ function render() {
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     if (sg.sizhiDim || sg.roofOpen) ctx.setLineDash([]);
     if (!(sg.balcony && sg.draft) && !sg.neighborStair && !sg.sizhiDim && !sg.neighborWall) {
-      drawLabel(sg.len == null ? '?' : sg.len.toFixed(3), a, b,
+      // 长度两侧带 +/- 属性（手稿显示）
+      let labelTxt;
+      if (sg.len == null) {
+        labelTxt = '?';
+      } else {
+        const sp = splitAdj(sg.adj);
+        const num = sg.len.toFixed(2);   // 图面显示 2 位（存储 4 位）
+        labelTxt = (sp.left ? sp.left + ' ' : '') + num + (sp.right ? ' ' + sp.right : '');
+      }
+      drawLabel(labelTxt, a, b,
         (sel || (S.multi || []).indexOf(i) >= 0) ? '#d32f2f' : (sg.len == null ? '#e65100' : '#1565c0'));
     }
   });
@@ -310,26 +319,34 @@ function render() {
     ctx.restore();
   });
 
-  // 点选模式：普通线段画端点圆点；++ 内部长线两端画箭头
+  // 内部尺寸线（adj === '++'）：所有模式都画两端箭头
+  const dimArrow = (p, other, color) => {
+    const a = i2s(p), o = i2s(other);
+    let dx = a.x - o.x, dy = a.y - o.y;
+    const n = Math.hypot(dx, dy) || 1;
+    dx /= n; dy /= n;
+    const px = -dy, py = dx;
+    const tip = { x: a.x + dx * 10, y: a.y + dy * 10 };
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(tip.x, tip.y);
+    ctx.lineTo(a.x + px * 5, a.y + py * 5);
+    ctx.lineTo(a.x - px * 5, a.y - py * 5);
+    ctx.closePath(); ctx.fill();
+  };
+  S.segments.forEach(sg => {
+    if (sg.adj !== '++') return;
+    if (sg.sizhiDim || sg.neighborWall || sg.stair || sg.balcony) return;
+    const isSel = S.selected && S.selected.kind === 'seg' && S.segments[S.selected.idx] === sg;
+    dimArrow(sg.a, sg.b, isSel ? '#d32f2f' : '#1565c0');
+    dimArrow(sg.b, sg.a, isSel ? '#d32f2f' : '#1565c0');
+  });
+
+  // 点选模式：普通线段画端点圆点
   if (S.mode === 'select') {
     const seen = new Set();
-    const arrow = (p, other) => {
-      const a = i2s(p), o = i2s(other);
-      let dx = a.x - o.x, dy = a.y - o.y;
-      const n = Math.hypot(dx, dy) || 1;
-      dx /= n; dy /= n;
-      const px = -dy, py = dx;
-      const tip = { x: a.x + dx * 10, y: a.y + dy * 10 };
-      ctx.fillStyle = '#1565c0';
-      ctx.beginPath();
-      ctx.moveTo(tip.x, tip.y);
-      ctx.lineTo(a.x + px * 5, a.y + py * 5);
-      ctx.lineTo(a.x - px * 5, a.y - py * 5);
-      ctx.closePath(); ctx.fill();
-    };
     S.segments.forEach(sg => {
-      const isDim = sg.adj === '++';
-      if (isDim) { arrow(sg.a, sg.b); arrow(sg.b, sg.a); return; }
+      if (sg.adj === '++') return;
       if (sg.sizhiDim || sg.neighborWall || sg.stair) return;
       [sg.a, sg.b].forEach(p => {
         const k = Math.round(p.x) + ',' + Math.round(p.y);
@@ -671,6 +688,19 @@ function render() {
     ctx.fillStyle = '#f5a623';
     ctx.beginPath(); ctx.arc(q.x, q.y, 6, 0, Math.PI * 2); ctx.fill();
   }
+}
+
+// 把 adj 拆成左右两半：+0+0 / +0+ / ++0 / ++
+function splitAdj(adj) {
+  const a = String(adj == null ? '' : adj);
+  if (!a) return { left: '', right: '' };
+  if (a.length === 4) return { left: a.slice(0, 2), right: a.slice(2) };
+  if (a.length === 3) {
+    if (a.charAt(1) === '0') return { left: a.slice(0, 2), right: a.slice(2) };
+    return { left: a.slice(0, 1), right: a.slice(1) };
+  }
+  if (a.length === 2) return { left: a.slice(0, 1), right: a.slice(1) };
+  return { left: a, right: '' };
 }
 
 function drawLabel(text, a, b, color) {
