@@ -13,7 +13,12 @@ function undo() {
   if (!S().undo.length) { W.setStatus('没有可撤回的操作'); return; }
   const snap = JSON.parse(S().undo.pop());
   S().segments = snap.segments; S().notes = snap.notes; S().totals = snap.totals || [];
-  S().selected = null; W.render(); W.refreshList(); W.setStatus('已撤回');
+  S().selected = null;
+  // 清掉未完成的交互状态（否则撤回后重画会错乱）
+  S().stairStart = null; S().stairPrev = null; S().stairGid = null;
+  S().stairStartHoriz = null; S().stairUndoBase = null;
+  S().balconyStart = null; S().balconyPrev = null; S().balconyGid = null;
+  W.render(); W.refreshList(); W.setStatus('已撤回');
 }
 
 // ---------- 打开图纸 ----------
@@ -271,10 +276,29 @@ function stairAdd(a, b, withLabel) {
 function tidyStair(gid) {
   const s = S();
   let removed = 0;
+  // 点到线段距离
+  const distToSeg = (p, sg) => {
+    const dx = sg.b.x - sg.a.x, dy = sg.b.y - sg.a.y;
+    const L2 = dx * dx + dy * dy || 1;
+    let t = ((p.x - sg.a.x) * dx + (p.y - sg.a.y) * dy) / L2;
+    t = Math.max(0, Math.min(1, t));
+    const qx = sg.a.x + dx * t, qy = sg.a.y + dy * t;
+    return Math.hypot(p.x - qx, p.y - qy);
+  };
   s.segments = s.segments.filter(sg => {
     if (sg.stair && sg.stairId === gid) {
       const d = Math.hypot(sg.a.x - sg.b.x, sg.a.y - sg.b.y);
       if (d < 1) { removed++; return false; }
+      // 与墙重合（中点在墙线上，且方向一致）→ 删除
+      const mx = (sg.a.x + sg.b.x) / 2, my = (sg.a.y + sg.b.y) / 2;
+      const sgHoriz = Math.abs(sg.a.y - sg.b.y) < 1;
+      const onWall = s.segments.some(w => {
+        if (w === sg || w.stair || w.balcony || w.sizhiDim || w.neighborWall || w.roofOpen) return false;
+        const wHoriz = Math.abs(w.a.y - w.b.y) < 1;
+        if (wHoriz !== sgHoriz) return false;
+        return distToSeg({ x: mx, y: my }, w) < 2;
+      });
+      if (onWall) { removed++; return false; }
     }
     return true;
   });
@@ -927,10 +951,12 @@ function handleTap(pt) {
       if (hit.horiz) gq.y = hit.q.y; else gq.x = hit.q.x;
       gq.x = Math.round(gq.x / 50) * 50;
       gq.y = Math.round(gq.y / 50) * 50;
+      S().stairUndoBase = S().undo.length;   // 必须在 pushUndo 之前记（切墙前的位置）
       pushUndo();
       splitAtPointInAll(gq, false);
       S().stairStart = { ...gq };
       S().stairPrev = { ...gq };
+      S().stairStartHoriz = !!hit.horiz;   // 起点所在墙是水平墙？
       S().roofHeightPos = null;
       S().stairGid = 'st' + Date.now();
       W.render();
@@ -951,7 +977,16 @@ function handleTap(pt) {
       splitAtPointInAll({ ...b }, false);
       const stAdj = window.defAdj ? window.defAdj() : '';
       if (Math.abs(b.x - a.x) > 4 || Math.abs(b.y - a.y) > 4) {
-        if (hit.horiz) {
+        const startHoriz = S().stairStartHoriz;
+        const sameOrient = (startHoriz === !!hit.horiz);
+        if (sameOrient) {
+          // 起点墙与终点墙平行 → 直接垂直连接，终点对齐到 a（消除手指偏差）
+          if (hit.horiz) b.x = a.x; else b.y = a.y;
+          if (Math.abs(b.x - a.x) < 4 && Math.abs(b.y - a.y) < 4) {
+            W.setStatus('梯屋：终点与起点太近'); return;
+          }
+          stairAdd(a, b, true);
+        } else if (hit.horiz) {
           const elbow = { x: b.x, y: a.y };
           stairAdd(a, elbow, false); stairAdd(elbow, b, true);
         } else if (Math.abs(b.y - a.y) > 4) {
@@ -964,7 +999,25 @@ function handleTap(pt) {
       const st2 = S().stairStart ? { ...S().stairStart } : null;
       tidyStair(S().stairGid);
       const isRoof = String(S().floorIdx) === 'roof';
+      // 梯屋边界上的墙段要变实线（天面墙默认 roofOpen 虚线）
+      if (isRoof && st2) {
+        const near = (p, q) => Math.abs(p.x - q.x) < 1 && Math.abs(p.y - q.y) < 1;
+        S().segments.forEach(w => {
+          if (w.stair || w.balcony || w.sizhiDim || w.neighborWall) return;
+          if (!w.roofOpen) return;
+          // 段的端点落在梯屋起点或终点上 → 是梯屋边界墙
+          const onStart = near(w.a, st2) || near(w.b, st2);
+          const onEnd = near(w.a, b) || near(w.b, b);
+          if (onStart && onEnd) w.roofOpen = false;
+        });
+      }
       if (isRoof) {
+        // 合并本次操作的 undo 点（整体撤回）
+        try {
+          const base = S().stairUndoBase;
+          if (base != null && S().undo.length > base + 1) S().undo.length = base + 1;
+          S().stairUndoBase = null;
+        } catch (e) {}
         S().stairStart = null; S().stairPrev = null; S().stairGid = null;
         const ok = splitRoofRegions(st2, { ...b });
         if (ok) {
@@ -983,6 +1036,11 @@ function handleTap(pt) {
         return;
       }
       tidyStair(S().stairGid);
+      try {
+        const base = S().stairUndoBase;
+        if (base != null && S().undo.length > base + 1) S().undo.length = base + 1;
+        S().stairUndoBase = null;
+      } catch (e) {}
       S().stairStart = null; S().stairPrev = null; S().stairGid = null;
       S().mode = 'select';
       W.render(); W.refreshList();
@@ -1862,7 +1920,31 @@ $('pdfPageClose').onclick = () => document.getElementById('pdfPageModal').classL
 $('btnPanel').onclick = () => {
   const p = $('panel');
   p.classList.toggle('collapsed');
-  $('btnPanel').textContent = p.classList.contains('collapsed') ? '展开' : '收起';
+  const isOpen = !p.classList.contains('collapsed');
+  document.body.classList.toggle('panel-open', isOpen);
+  $('btnPanel').textContent = isOpen ? '收起' : '展开';
+  // 展开时收起顶部工具条（JS 直接控制，避免 CSS 优先级问题）
+  ['top', 'thickBar', 'fcBar', 'editBar', 'sketchBar', 'jgBar'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (isOpen) { el.dataset.prevDisplay = el.style.display || ''; el.style.display = 'none'; }
+    else { el.style.display = el.dataset.prevDisplay || ''; }
+  });
+  // zhBar 只保留层数/结构
+  const zhb = document.getElementById('zhBar');
+  if (zhb) {
+    Array.from(zhb.children).forEach((el) => {
+      const keep = el.id === 'btnZhFloors' || el.id === 'zhFloorSel' || el.id === 'zhStruct';
+      if (isOpen) {
+        el.dataset.prevDisplay = el.style.display || '';
+        el.style.display = keep ? '' : 'none';
+      } else {
+        el.style.display = el.dataset.prevDisplay || '';
+      }
+    });
+  }
+  // 展开时让画布重新适配尺寸
+  try { if (window.WS && window.WS.resizeCanvas) setTimeout(() => window.WS.resizeCanvas(), 60); } catch (e) {}
   requestAnimationFrame(() => requestAnimationFrame(W.resizeCanvas));
 };
 
@@ -2283,6 +2365,8 @@ if (location.search.includes('uotest')) setTimeout(() => {
     init(h) { W = h; },
     autoTrace,
     handleTap,
+    tidyStair,
+    stairAdd,
     renderInfoBar,
     makeBalconyDraft,
     commitBalcony,
