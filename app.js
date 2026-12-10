@@ -29,9 +29,61 @@
   function uoMatch(...args) { return window.UOR.uoMatch(...args); }
 
   // ---------- 蓝牙 ----------
+
+  // ---------- 暂存测量数据（最近 5 个） ----------
+  let _measTimer = null;
+  let _measLast = null;
+
+  function renderRecent() {
+    const bar = document.getElementById('recentBar');
+    if (!bar) return;
+    const list = S.recentMeas || [];
+    if (!list.length) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+    bar.style.display = 'flex';
+    bar.innerHTML = '<span class="rb-label">暂存</span>' +
+      list.map((it, i) => '<button class="rb-chip" data-i="' + i + '">' +
+        it.v.toFixed(3) + '</button>').join('') +
+      '<button class="rb-clear" id="recentClear">清空</button>';
+    bar.querySelectorAll('.rb-chip').forEach((btn) => {
+      btn.onclick = () => applyRecent(parseInt(btn.dataset.i, 10));
+    });
+    const clr = document.getElementById('recentClear');
+    if (clr) clr.onclick = () => { S.recentMeas = []; renderRecent(); };
+  }
+
+  function pushRecent(v) {
+    if (!isFinite(v) || v <= 0) return;
+    S.recentMeas = S.recentMeas || [];
+    if (S.recentMeas.length && Math.abs(S.recentMeas[0].v - v) < 0.0005) return;
+    S.recentMeas.unshift({ v: v, t: Date.now() });
+    if (S.recentMeas.length > 5) S.recentMeas.length = 5;
+    renderRecent();
+  }
+
+  function applyRecent(i) {
+    const list = S.recentMeas || [];
+    const it0 = list[i];
+    if (!it0) return;
+    const sel = S.selected;
+    if (!sel) { setStatus('先选一条线，再点暂存数据'); return; }
+    let it = null;
+    if (sel.kind === 'seg') it = S.segments[sel.idx];
+    else if (sel.kind === 'note') it = S.notes[sel.idx];
+    else if (sel.kind === 'total') it = S.totals[sel.idx];
+    if (!it) { setStatus('先选一条线，再点暂存数据'); return; }
+    try { pushUndo(); } catch (e) {}
+    it.len = it0.v;
+    render(); refreshList();
+    setStatus('已填入 ' + it0.v.toFixed(3) + ' m');
+  }
+
   function onMeasure(v) {
     if (!isFinite(v)) return;
     S.lastMeas = v;
+    // 稳定 1 秒后进暂存区
+    _measLast = v;
+    if (_measTimer) clearTimeout(_measTimer);
+    _measTimer = setTimeout(() => { pushRecent(_measLast); }, 1000);
     if (S.selected && S.selected.kind === 'height') {
       const key = window.floorHeightKey();
       S.heights = S.heights || {};
@@ -293,7 +345,7 @@
   }, 700);
 
   const verEl = document.getElementById('appVer');
-  if (verEl) verEl.textContent = 'v278';
+  if (verEl) verEl.textContent = 'v307';
   if (location.search.includes('relaytest')) setTimeout(() => {
     window.RELAY.init({
       onStatus: (s) => setStatus('RELAY ' + s),
@@ -1000,6 +1052,8 @@
       dbg.textContent = '滚轮诊断已开启\n在页面上滚一下试试';
     }
   }
+
+  window.__recent = { push: pushRecent, render: renderRecent, apply: applyRecent };
 
   window.__ready = true;
 })();
