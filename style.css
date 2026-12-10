@@ -423,3 +423,160 @@ button:active { transform: scale(0.97); }
   #toolbar button, #toolbar select, #toolbar input, #top button { min-height: 28px; }
   #panel { max-height: 22vh; }
 }
+
+/* ===== 启动页（无工程时全屏）===== */
+#projModal.startup {
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 0;
+  background: #eef2f7;
+}
+#projModal.startup .pj-box {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+#projModal.startup .pj-head {
+  background: #123a63;
+  color: #fff;
+  padding: 18px 22px;
+}
+#projModal.startup .pj-title { color: #fff; font-size: 20px; }
+#projModal.startup .pj-usage { color: #b9d4f0; }
+#projModal.startup .pj-bar { padding: 14px 22px; }
+#projModal.startup .pj-list { flex: 1; overflow: auto; padding: 0 22px 22px; }
+#projModal.startup .proj-row { padding: 14px 16px; font-size: 16px; }
+#projModal.startup #projClose { display: none; }
+
+/* ===== 新建工程弹窗 ===== */
+#newProjModal {
+  position: fixed; inset: 0; z-index: 1020;
+  background: rgba(10, 30, 50, .55);
+  display: none; align-items: center; justify-content: center;
+  padding: 16px;
+}
+#newProjModal.open { display: flex; }
+#newProjModal .np-box {
+  background: #fff; border-radius: 14px; padding: 18px 20px 16px;
+  width: min(380px, 92vw); box-shadow: 0 12px 40px rgba(0,0,0,.25);
+}
+#newProjModal .np-title {
+  font-size: 17px; font-weight: 700; color: #123a63; margin-bottom: 14px;
+}
+#newProjModal .np-row {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 15px; color: #123a63; margin-bottom: 12px;
+}
+#newProjModal .np-row input,
+#newProjModal .np-row select {
+  flex: 1; font-size: 16px; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid #c9d6e4; color: #123a63; background: #fff;
+}
+#newProjModal .np-btns {
+  display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;
+}
+#newProjModal .np-btns button {
+  font-size: 15px; padding: 9px 20px; border-radius: 8px; border: none; cursor: pointer;
+}
+#newProjModal .np-btns .ghost { background: #eef2f7; color: #123a63; }
+#newProjModal .np-btns .primary { background: #f5a623; color: #123a63; font-weight: 700; }
+
+/* ===== 展开面板时收起工具栏（核长度阶段） ===== */
+body.panel-open #top,
+body.panel-open #thickBar,
+body.panel-open #editBar { display: none; }
+body.panel-open #zhBar {
+  padding: 4px 8px;
+  gap: 6px;
+  min-height: 0;
+}
+body.panel-open #zhBar button { display: none; }
+body.panel-open #zhBar #btnZhFloors { display: inline-block; }
+body.panel-open #zhBar select { display: inline-block; }
+body.panel-open #stage { min-height: 160px; }
+body.panel-open #panel { max-height: 62vh; }
+body.panel-open #panel.collapsed { max-height: 42px; }
+
+/* ===== 暂存数据条 ===== */
+.recent-bar {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  flex: 0 0 auto;
+  padding: 6px 10px; background: #eef4fb;
+  border-top: 1px solid #d6e2f0; border-bottom: 1px solid #d6e2f0;
+}
+.recent-bar .rb-label {
+  font-size: 12px; color: #5d7591; margin-right: 2px;
+}
+.recent-bar .rb-chip {
+  font-size: 15px; padding: 5px 12px; border-radius: 16px; border: 1px solid #b9cde4;
+  background: #fff; color: #123a63; font-variant-numeric: tabular-nums;
+}
+.recent-bar .rb-chip:active { background: #dceafc; }
+.recent-bar .rb-clear {
+  margin-left: auto; font-size: 12px; padding: 4px 10px; border-radius: 12px;
+  border: 1px solid #d6c9a8; background: #fff; color: #8a6d3b;
+}
+
+/* ===== 同步轮廓弹窗 ===== */
+#syncModal {
+  position: fixed; inset: 0; z-index: 1030;
+  background: rgba(10, 30, 50, .55);
+  display: none; align-items: center; justify-content: center; padding: 16px;
+}
+#syncModal.open { display: flex; }
+#syncModal .sm-box {
+  background: #fff; border-radius: 14px; padding: 18px 20px 16px;
+  width: min(400px, 92vw); box-shadow: 0 12px 40px rgba(0,0,0,.25);
+}
+#syncModal .sm-title { font-size: 17px; font-weight: 700; color: #123a63; margin-bottom: 8px; }
+#syncModal .sm-hint { font-size: 13px; color: #7b8b9e; margin-bottom: 12px; line-height: 1.6; }
+#syncModal .sm-targets { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+#syncModal .sm-targets label {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 16px; color: #123a63; padding: 8px 14px;
+  border: 1px solid #c9d6e4; border-radius: 10px; background: #f7fafd;
+}
+#syncModal .sm-targets label.on { border-color: #1a73e8; background: #e8f2ff; }
+#syncModal .sm-targets input { width: 18px; height: 18px; }
+#syncModal .sm-btns { display: flex; gap: 10px; justify-content: flex-end; }
+#syncModal .sm-btns button {
+  font-size: 15px; padding: 9px 20px; border-radius: 8px; border: none; cursor: pointer;
+}
+#syncModal .sm-btns .ghost { background: #eef2f7; color: #123a63; }
+#syncModal .sm-btns .primary { background: #f5a623; color: #123a63; font-weight: 700; }
+
+/* ===== 自建数字键盘 ===== */
+#numPad {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1100;
+  background: #f4f8fc; border-top: 2px solid #c9d6e4;
+  box-shadow: 0 -6px 24px rgba(0,0,0,.18);
+  display: none;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  max-width: 520px; margin: 0 auto;
+}
+#numPad.open { display: block; }
+#numPad .np-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  padding: 4px 6px 8px;
+}
+#numPad .np-head #npTitle { font-size: 14px; color: #5d7591; }
+#numPad .np-head #npValue {
+  font-size: 26px; font-weight: 700; color: #123a63;
+  font-variant-numeric: tabular-nums;
+}
+#numPad .np-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+}
+#numPad .np-k {
+  font-size: 22px; padding: 14px 0; border-radius: 10px;
+  border: 1px solid #c9d6e4; background: #fff; color: #123a63;
+  font-variant-numeric: tabular-nums; touch-action: manipulation;
+}
+#numPad .np-k:active { background: #dceafc; }
+#numPad .np-fn { background: #eef2f7; font-size: 18px; }
+#numPad .np-ok { background: #f5a623; font-weight: 700; font-size: 18px; }
+#numPad .np-zero { grid-column: span 2; }
