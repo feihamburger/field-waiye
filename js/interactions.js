@@ -429,6 +429,94 @@ function balconyGroupHit(ip) {
   return null;
 }
 
+function blockGroupIndices(type, id) {
+  const S0 = S();
+  const out = [];
+  S0.segments.forEach((sg, i) => {
+    if (type === 'balcony') {
+      if (sg.balcony && (sg.balconyId || 'g') === id) out.push(i);
+    } else {
+      if (sg.stair && sg.stairId === id) out.push(i);
+    }
+  });
+  return out;
+}
+
+// 闭合边界边数 = 阳台/梯屋自己的折线段 + 它与外墙之间那段墙（端点在外墙上，中间按墙线走）
+function blockBoundaryCount(type, id) {
+  const S0 = S();
+  const idxs = blockGroupIndices(type, id);
+  const group = idxs.map(i => S0.segments[i]);
+  const key = p => Math.round(p.x) + ',' + Math.round(p.y);
+  const cnt = {};
+  group.forEach(sg => [sg.a, sg.b].forEach(p => { const k = key(p); cnt[k] = (cnt[k] || 0) + 1; }));
+  const ends = [];
+  group.forEach(sg => [sg.a, sg.b].forEach(p => { if (cnt[key(p)] === 1 && !ends.some(q => key(q) === key(p))) ends.push(p); }));
+  if (ends.length !== 2) return group.length;
+  const start = ends[0], end = ends[1];
+  const walls = S0.segments.filter(sg => !sg.balcony && !sg.stair && !sg.sizhiDim && !sg.neighborWall && sg.adj !== '++');
+  const adj = {};
+  walls.forEach(sg => {
+    const a = key(sg.a), b = key(sg.b);
+    (adj[a] = adj[a] || []).push(b);
+    (adj[b] = adj[b] || []).push(a);
+  });
+  const sk = key(start), ek = key(end);
+  const seen = new Set([sk]);
+  const queue = [{ k: sk, n: 0 }];
+  while (queue.length) {
+    const cur = queue.shift();
+    if (cur.k === ek) return group.length + cur.n;
+    (adj[cur.k] || []).forEach(nk => {
+      if (seen.has(nk)) return;
+      seen.add(nk);
+      queue.push({ k: nk, n: cur.n + 1 });
+    });
+  }
+  return group.length;
+}
+
+function updateBlockUi() {
+  const S0 = S();
+  const on = S0.mode === 'block' && !!S0.blockSel;
+  const c = document.getElementById('btnBlockCopy');
+  const d = document.getElementById('btnBlockDel');
+  if (c) c.style.display = on ? '' : 'none';
+  if (d) d.style.display = on ? '' : 'none';
+}
+
+function clearBlock() {
+  const S0 = S();
+  S0.blockSel = null;
+  S0.multi = [];
+  updateBlockUi();
+}
+
+function blockSelectAt(pt) {
+  const S0 = S();
+  const hit = hitSegment(pt);
+  if (!hit) {
+    clearBlock();
+    S0.selected = null;
+    W.render(); W.refreshList();
+    W.setStatus('区块：点阳台或梯屋的边');
+    return;
+  }
+  const sg = S0.segments[hit.idx];
+  let type = null, id = null;
+  if (sg && sg.balcony) { type = 'balcony'; id = sg.balconyId || 'g'; }
+  else if (sg && sg.stair) { type = 'stair'; id = sg.stairId; }
+  if (!type) { W.setStatus('区块：请点阳台或梯屋的边（墙线属主体，不在区块复制范围）'); return; }
+  const idxs = blockGroupIndices(type, id);
+  S0.blockSel = { type: type, id: id };
+  S0.multi = idxs;
+  S0.selected = null;
+  updateBlockUi();
+  W.render(); W.refreshList(); renderInfoBar();
+  const bc = blockBoundaryCount(type, id);
+  W.setStatus('已选中' + (type === 'balcony' ? '阳台' : '梯屋') + '（闭合边界 ' + bc + ' 条边，折线 ' + idxs.length + ' 段）');
+}
+
 function translateGroup(segs, dx, dy) {
   segs.forEach(sg => {
     sg.a = { x: sg.a.x + dx, y: sg.a.y + dy };
@@ -828,6 +916,11 @@ function handleTap(pt) {
     return;
   }
   const ip = W.s2i(pt);
+
+  if (S().mode === 'block') {
+    blockSelectAt(pt);
+    return;
+  }
 
   if (S().mode === 'crop') {
     if (!S().cropFirst) {
@@ -1359,7 +1452,7 @@ cv.addEventListener('pointerdown', (e) => {
     W.render();
     return;
   }
-  if (S().pointers.size === 1 && S().balconyDragging == null && S().mode !== 'select') {
+  if (S().pointers.size === 1 && S().balconyDragging == null && S().mode !== 'select' && S().mode !== 'block') {
     const ip0 = W.s2i(pt);
     const g = balconyGroupHit(ip0);
     if (g) {
@@ -1706,6 +1799,7 @@ $('btnViewPhoto').onclick = () => {
 };
 
 function setPaintMode(mode) {
+  if (mode !== 'block') { try { clearBlock(); } catch (e) {} }
   S().mode = mode;
   S().pending = null;
   S().anchor = (mode === 'draw') ? S().anchor : null;
@@ -1760,6 +1854,29 @@ $('btnCopy').onclick = () => {
   S().multi = [];
   W.render(); W.refreshList();
   W.setStatus('已复制 ' + add.length + ' 条线段');
+};
+const _btnZhBlock = document.getElementById('btnZhBlock');
+if (_btnZhBlock) _btnZhBlock.onclick = () => {
+  S().mode = 'block';
+  S().selected = null;
+  clearBlock();
+  W.render(); W.refreshList();
+  W.setStatus('区块：点阳台或梯屋的边（整块选中后可复制到层）');
+};
+$('btnBlockCopy').onclick = () => {
+  if (!S().blockSel) { W.setStatus('先在区块模式选中阳台或梯屋'); return; }
+  if (window.UOR && window.UOR.zhBlockCopyOpen) window.UOR.zhBlockCopyOpen();
+};
+$('btnBlockDel').onclick = () => {
+  const sel = S().blockSel;
+  if (!sel) { W.setStatus('先选中一个区块'); return; }
+  pushUndo();
+  const idxs = blockGroupIndices(sel.type, sel.id).slice().sort((a, b) => b - a);
+  idxs.forEach(i => S().segments.splice(i, 1));
+  clearBlock();
+  S().selected = null;
+  W.render(); W.refreshList();
+  W.setStatus('已删除整块（' + idxs.length + ' 段）');
 };
 $('btnDelete').onclick = () => {
   if (S().multi && S().multi.length) {
@@ -2374,5 +2491,7 @@ if (location.search.includes('uotest')) setTimeout(() => {
     undo,
     clearAll,
     saveState: null,
+    clearBlock,
+    updateBlockUi,
   };
 })();
