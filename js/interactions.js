@@ -483,6 +483,16 @@ function updateBlockUi() {
   const d = document.getElementById('btnBlockDel');
   if (c) c.style.display = on ? '' : 'none';
   if (d) d.style.display = on ? '' : 'none';
+  const k = document.getElementById('blockKindSel');
+  if (k) {
+    const showKind = on && S0.blockSel.type === 'balcony';
+    k.style.display = showKind ? '' : 'none';
+    if (showKind) {
+      const idxs = blockGroupIndices('balcony', S0.blockSel.id);
+      const sg0 = idxs.length ? S0.segments[idxs[0]] : null;
+      k.value = (sg0 && sg0.balconyKind) || '阳台';
+    }
+  }
 }
 
 function clearBlock() {
@@ -514,7 +524,8 @@ function blockSelectAt(pt) {
   updateBlockUi();
   W.render(); W.refreshList(); renderInfoBar();
   const bc = blockBoundaryCount(type, id);
-  W.setStatus('已选中' + (type === 'balcony' ? '阳台' : '梯屋') + '（闭合边界 ' + bc + ' 条边，折线 ' + idxs.length + ' 段）');
+  const typeName = type === 'balcony' ? ((sg && sg.balconyKind) || '阳台') : '梯屋';
+  W.setStatus('已选中' + typeName + '（闭合边界 ' + bc + ' 条边，折线 ' + idxs.length + ' 段）');
 }
 
 function translateGroup(segs, dx, dy) {
@@ -544,7 +555,7 @@ function makeBalconyDraft() {
   const C = { x: x0 + w, y: y0 + d }, D = { x: x0, y: y0 + d };
   const gid = 'balc' + Date.now();
   [[A, B], [B, C], [C, D], [D, A]].forEach(([p1, p2], idx) => {
-    S2.segments.push({ a: { ...p1 }, b: { ...p2 }, len: null, adj: (window.defAdj ? window.defAdj() : ''), balcony: true, draft: true, balconyId: gid, balconyLabel: idx === 2 });
+    S2.segments.push({ a: { ...p1 }, b: { ...p2 }, len: null, adj: (window.defAdj ? window.defAdj() : ''), balcony: true, draft: true, balconyId: gid, balconyLabel: idx === 2, balconyKind: '阳台' });
   });
   S2.balconyDragging = null;
   W.render();
@@ -1235,6 +1246,7 @@ function handleTap(pt) {
         a: { ...prev }, b: { ...endPt }, len: null,
         adj: (window.defAdj ? window.defAdj() : ''),
         balcony: true, balconyId: gid, balconyLabel: true,
+        balconyKind: '阳台',
       });
       pushUndo();
       splitAtPointInAll(endPt, false);
@@ -1260,6 +1272,7 @@ function handleTap(pt) {
       a: { ...prev }, b: { ...cur }, len: null,
       adj: (window.defAdj ? window.defAdj() : ''),
       balcony: true, balconyId: S().balconyGid, balconyLabel: false,
+      balconyKind: '阳台',
     });
     S().balconyPrev = cur;
     W.render();
@@ -1866,6 +1879,15 @@ if (_btnZhBlock) _btnZhBlock.onclick = () => {
 $('btnBlockCopy').onclick = () => {
   if (!S().blockSel) { W.setStatus('先在区块模式选中阳台或梯屋'); return; }
   if (window.UOR && window.UOR.zhBlockCopyOpen) window.UOR.zhBlockCopyOpen();
+};
+const _bkSel = document.getElementById('blockKindSel');
+if (_bkSel) _bkSel.onchange = () => {
+  const sel = S().blockSel;
+  if (!sel || sel.type !== 'balcony') return;
+  const idxs = blockGroupIndices('balcony', sel.id);
+  idxs.forEach(i => { S().segments[i].balconyKind = _bkSel.value; });
+  W.render(); W.refreshList();
+  W.setStatus('已把阳台区块改为：' + _bkSel.value);
 };
 $('btnBlockDel').onclick = () => {
   const sel = S().blockSel;
