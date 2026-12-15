@@ -282,7 +282,7 @@ function render() {
     if (sg.sizhiDim || sg.roofOpen) ctx.setLineDash([8, 5]);
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     if (sg.sizhiDim || sg.roofOpen) ctx.setLineDash([]);
-    if (!(sg.balcony && sg.draft) && !sg.neighborStair && !sg.sizhiDim && !sg.neighborWall) {
+    if (!(sg.balcony && sg.draft) && !sg.neighborStair && !sg.neighborWall) {
       // 长度两侧带 +/- 属性（手稿显示）
       let labelTxt;
       if (sg.len == null) {
