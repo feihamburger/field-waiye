@@ -157,7 +157,7 @@ function distToSeg(p, a, b) {
 function hitSegment(pt) {
   let best = null;
   S().segments.forEach((sg, i) => {
-    if (sg.noMeasure || sg.neighborStair) return;
+    if (sg.noMeasure || sg.neighborStair || sg.neighborWall || sg.sizhiDim) return;
     const a = W.i2s(sg.a), b = W.i2s(sg.b);
     const r = distToSeg(pt, a, b);
     if (r.d <= 24 && (!best || r.d < best.d)) best = { idx: i, d: r.d, t: r.t };
@@ -923,6 +923,60 @@ function chainOrdered(start, stairId) {
   return pts;
 }
 
+// 邻墙标签统一生成：按梯屋把邻墙分成 N+1 段，每段一个标签（保留旧标注内容）
+function regenNeighborLabels(side) {
+  const S0 = S();
+  const it = S0.sizhi && S0.sizhi[side];
+  if (!it || !it.adj) return;
+  const nw = S0.segments.find(sg => sg.neighborWall && sg.neighborSide === side);
+  if (!nw) return;
+  const horiz = Math.abs(nw.a.y - nw.b.y) < Math.abs(nw.a.x - nw.b.x);
+  const c0 = horiz ? nw.a.x : nw.a.y;
+  const c1 = horiz ? nw.b.x : nw.b.y;
+  const lo = Math.min(c0, c1), hi = Math.max(c0, c1);
+  const cuts = [];
+  S0.segments.forEach(sg => {
+    if (!sg.stair || !sg.neighborStair) return;
+    const p = sg.a;
+    if (horiz) {
+      if (Math.abs(p.y - nw.a.y) > 2) return;
+      if (p.x > lo + 1 && p.x < hi - 1) cuts.push(p.x);
+    } else {
+      if (Math.abs(p.x - nw.a.x) > 2) return;
+      if (p.y > lo + 1 && p.y < hi - 1) cuts.push(p.y);
+    }
+  });
+  cuts.sort((a, b) => a - b);
+  const bounds = [lo].concat(cuts).concat([hi]);
+  const out = 36;
+  const parts = [];
+  for (let i = 0; i + 1 < bounds.length; i++) {
+    const a0 = bounds[i], a1 = bounds[i + 1];
+    if (a1 - a0 < 10) continue;
+    const mid = (a0 + a1) / 2;
+    let pos;
+    if (horiz) pos = { x: mid, y: nw.a.y + (side === 'up' ? -out : out) };
+    else pos = { x: nw.a.x + (side === 'left' ? -out : out), y: mid };
+    parts.push(pos);
+  }
+  const oldLabels = (it.adj.labels || []).filter(lb => lb && (lb.pos || lb.door || lb.struct || lb.floors));
+  const used = new Set();
+  it.adj.labels = parts.map((pos) => {
+    let best = -1, bd = 1e9;
+    oldLabels.forEach((lb, i) => {
+      if (used.has(i) || !lb.pos) return;
+      const d = Math.hypot(lb.pos.x - pos.x, lb.pos.y - pos.y);
+      if (d < bd) { bd = d; best = i; }
+    });
+    if (best >= 0 && bd < 260) {
+      used.add(best);
+      const lb = oldLabels[best];
+      return { door: lb.door, struct: lb.struct, floors: lb.floors, pos };
+    }
+    return { door: '?', struct: 'A', floors: '?', pos };
+  });
+}
+
 function splitRoofRegions(A, B) {
   const S0 = S();
   const loop = buildOutlineLoop();
@@ -1123,21 +1177,10 @@ function handleTap(pt) {
         pushUndo();
         S().segments.push({ a, b, len: null, adj: '', stair: true, neighborStair: true, noMeasure: true,
           stairId: 'nSt' + Date.now() + '_' + Math.floor(Math.random() * 1000) });
-        // 在梯屋两侧生成默认 "#? A?" 文本框（追加：多个梯屋各自保留自己的标注）
+        // 按邻墙被梯屋切成的段数统一生成 "#? A?" 标注（每段一个）
         const nside = hit.sg && hit.sg.neighborSide;
         if (nside && S().sizhi && S().sizhi[nside] && S().sizhi[nside].adj) {
-          const adj2 = S().sizhi[nside].adj;
-          const along = 230, out = 36;
-          let p1, p2;
-          if (nside === 'up') { p1 = { x: a.x - along, y: a.y - out }; p2 = { x: a.x + along, y: a.y - out }; }
-          else if (nside === 'down') { p1 = { x: a.x - along, y: a.y + out }; p2 = { x: a.x + along, y: a.y + out }; }
-          else if (nside === 'left') { p1 = { x: a.x - out, y: a.y - along }; p2 = { x: a.x - out, y: a.y + along }; }
-          else { p1 = { x: a.x + out, y: a.y - along }; p2 = { x: a.x + out, y: a.y + along }; }
-          adj2.labels = (adj2.labels || []).filter(lb => lb && (lb.pos || lb.door || lb.struct || lb.floors));
-          adj2.labels.push(
-            { door: '?', struct: 'A', floors: '?', pos: p1 },
-            { door: '?', struct: 'A', floors: '?', pos: p2 }
-          );
+          regenNeighborLabels(nside);
         }
         S().mode = 'select';
         W.render(); W.refreshList();
