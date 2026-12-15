@@ -502,6 +502,69 @@ function clearBlock() {
   updateBlockUi();
 }
 
+function selectTextAt(pt, ip) {
+  const S0 = S();
+  const txt = textAnchorAt(ip);
+  if (txt) {
+    if (txt.kind === 'door') {
+      S0.selected = { kind: 'door', idx: txt.idx };
+      W.render(); W.refreshList(); renderInfoBar();
+      W.setStatus('已选门牌，可拍照或用「改号」修改号码');
+      return;
+    }
+    if (txt.kind === 'sizhi') {
+      const v = prompt('四至内容', S0.sizhi[txt.side].text || '');
+      if (v != null) { S0.sizhi[txt.side].text = v.trim(); W.render(); W.refreshList(); W.setStatus('四至已修改'); }
+      return;
+    }
+  }
+  if (window.floorHeightAnchor) {
+    const hp = window.floorHeightAnchor();
+    if (hp) {
+      const q = W.i2s(hp), b = W.i2s(ip);
+      if (Math.hypot(q.x - b.x, q.y - b.y) <= 50) {
+        S0.selected = { kind: 'height' };
+        W.setStatus('已选层高，可直接输入或用徕卡测量');
+        W.render(); W.refreshList(); renderInfoBar(); return;
+      }
+    }
+  }
+  const tot = hitTotal(pt);
+  if (tot) {
+    S0.selected = { kind: 'total', idx: tot.idx };
+    W.setStatus('已选总长 ' + (tot.idx + 1) + '，按徕卡测量或手动输入');
+    W.render(); W.refreshList(); return;
+  }
+  const ni = hitNote(pt);
+  if (ni != null) {
+    S0.selected = { kind: 'note', idx: ni };
+    W.setStatus('已选注记第 ' + (ni + 1) + ' 条');
+    W.render(); W.refreshList(); return;
+  }
+  S0.selected = null;
+  W.render(); W.refreshList();
+  W.setStatus('文字：请点四至/门牌/层高/注记');
+}
+
+function selectLineAt(pt) {
+  const S0 = S();
+  const tot = hitTotal(pt);
+  if (tot) {
+    S0.selected = { kind: 'total', idx: tot.idx };
+    W.setStatus('已选总长 ' + (tot.idx + 1) + '，按徕卡测量或手动输入');
+    W.render(); W.refreshList(); return;
+  }
+  const hit = hitSegment(pt);
+  if (hit) {
+    S0.selected = { kind: 'seg', idx: hit.idx };
+    W.setStatus('已选第 ' + (hit.idx + 1) + ' 段，按徕卡测量绑定');
+    W.render(); W.refreshList(); return;
+  }
+  S0.selected = null;
+  W.render(); W.refreshList();
+  W.setStatus('线条：请点线段');
+}
+
 function blockSelectAt(pt) {
   const S0 = S();
   const hit = hitSegment(pt);
@@ -930,6 +993,17 @@ function handleTap(pt) {
 
   if (S().mode === 'block') {
     blockSelectAt(pt);
+    return;
+  }
+
+  if (S().mode === 'text') {
+    selectTextAt(pt, ip);
+    return;
+  }
+
+  // 宅基地「线条」模式：只选线/总长（文字走「文字」模式）
+  if (S().app === 'zh' && !S().zhDrawing && S().mode === 'select') {
+    selectLineAt(pt);
     return;
   }
 
