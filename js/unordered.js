@@ -220,6 +220,8 @@ function updateModeBars() {
   if (sketchCancel) sketchCancel.style.display = (zh && S().zhDrawing) ? '' : 'none';
   const ztd = document.getElementById('btnZhToDraw');
   if (ztd) ztd.textContent = S().zhDrawing ? '取消手绘' : '转手绘';
+  const syncBtn = document.getElementById('btnZhSync');
+  if (syncBtn) syncBtn.style.display = (zh && S().zhDrawing) ? '' : 'none';
   const stairBtn = document.getElementById('btnZhStair');
   if (stairBtn) stairBtn.style.display = '';
 
@@ -426,7 +428,9 @@ function zhBBox(segs) {
   return { minx, miny, maxx, maxy, cx: (minx + maxx) / 2, cy: (miny + maxy) / 2 };
 }
 function zhMakeUpperFloor(baseSegs) {
-  const outline = baseSegs.map(sg => ({
+  const outline = baseSegs
+    .filter(sg => !sg.sizhiDim && !sg.neighborWall)
+    .map(sg => ({
     a: { ...sg.a }, b: { ...sg.b }, len: null, adj: sg.adj || '',
   }));
   const b = zhBBox(outline);
@@ -476,9 +480,9 @@ function zhSwitchFloor(target) {
   if (isEmpty && String(target) !== '1') {
     const srcSnap = zhSnapshot();
     // 长度不继承（楼上没法实测 1 层的长度，要重新量）
-    let copied = (srcSnap.segments || []).map((sg) => ({
-      ...sg, a: { ...sg.a }, b: { ...sg.b }, len: null,
-    }));
+    let copied = (srcSnap.segments || [])
+      .filter((sg) => !sg.sizhiDim && !sg.neighborWall)
+      .map((sg) => ({ ...sg, a: { ...sg.a }, b: { ...sg.b }, len: null }));
     const isRoof = String(target) === 'roof';
     if (isRoof) {
       // 天面：去掉内部线（adj 为 ++ 的），只留轮廓
@@ -515,7 +519,7 @@ function zhSwitchFloor(target) {
     } catch (e) { console.warn('补内部线失败', e); }
     st = {
       segments: copied,
-      notes: [], doors: [], sizhi: srcSnap.sizhi || null, totals: [],
+      notes: [], doors: [], sizhi: null, totals: [],
       struct: srcSnap.struct || 'A',
     };
     const key = shareFloor2 ? 2 : target;
@@ -947,6 +951,11 @@ document.getElementById('uoClear').onclick = () => {
 // 把当前层的墙线（不含阳台/梯屋/邻墙/四至派生线）复制到其他层
 function zhSyncOpen() {
   const S = hooks.getState();
+  // 同步只用于手绘修正异形轮廓；普通形状/测量不允许跨层覆盖
+  if (S.app !== 'zh' || !S.zhDrawing) {
+    hooks.setStatus('同步仅在宅基地「转手绘」时可用（用于修正异形轮廓）');
+    return;
+  }
   const n = S.floorCount || 1;
   const cur = String(S.floorIdx);
   const box = document.getElementById('syncTargets');
@@ -992,8 +1001,18 @@ function zhSyncApply() {
   const S = hooks.getState();
   const box = document.getElementById('syncTargets');
   if (!box) return;
-  const targets = Array.from(box.querySelectorAll('input:checked')).map((c) => c.value);
-  if (!targets.length) { hooks.setStatus('没有选中目标层'); return; }
+  const rawTargets = Array.from(box.querySelectorAll('input:checked')).map((c) => c.value);
+  if (!rawTargets.length) { hooks.setStatus('没有选中目标层'); return; }
+  // 3 层及以上与 2 层共用数据：把目标归一到 2 层并去重
+  const targets = [];
+  rawTargets.forEach((t) => {
+    let k = t;
+    if (t !== 'roof') {
+      const n = parseInt(t, 10);
+      if (n >= 3) k = '2';
+    }
+    if (!targets.includes(k)) targets.push(k);
+  });
 
   const srcSegs = (S.segments || [])
     .filter((sg) => !sg.balcony && !sg.stair && !sg.neighborWall && !sg.sizhiDim)
@@ -1006,17 +1025,33 @@ function zhSyncApply() {
 
   targets.forEach((key) => {
     const old = S.floors[key] || {};
-    // 保留：阳台、梯屋、邻墙、四至派生线、门牌、四至、总长
-    const keep = (old.segments || []).filter((sg) => sg.balcony || sg.stair || sg.neighborWall || sg.sizhiDim);
+    // 保留：阳台、梯屋（各层自己的）；邻墙/四至派生线只在 1 层保留
+    const keep = (old.segments || []).filter((sg) => {
+      if (sg.neighborWall || sg.sizhiDim) return String(key) === '1';
+      return sg.balcony || sg.stair;
+    });
     const merged = srcSegs.map((sg) => ({ ...sg, a: { ...sg.a }, b: { ...sg.b } })).concat(keep);
+    // 2 层：同步轮廓后若没有内部尺寸线，补回内宽/内长（++，待实测）
+    if (String(key) === '2' && !merged.some((sg) => sg.adj === '++')) {
+      const ob = zhBBox(merged.filter((sg) => !sg.balcony && !sg.stair));
+      if (isFinite(ob.minx) && ob.maxx > ob.minx && ob.maxy > ob.miny) {
+        merged.push({ a: { x: ob.minx + 40, y: ob.cy }, b: { x: ob.maxx - 40, y: ob.cy }, len: null, adj: '++', thickCm: null });
+        merged.push({ a: { x: ob.cx, y: ob.miny + 40 }, b: { x: ob.cx, y: ob.maxy - 40 }, len: null, adj: '++', thickCm: null });
+      }
+    }
     S.floors[key] = {
       segments: merged,
       notes: old.notes || [],
       doors: old.doors || [],
-      sizhi: old.sizhi || null,
+      // 四至只在一层（同步到一层保留其原有四至，其他层清空）
+      sizhi: String(key) === '1' ? (old.sizhi || null) : null,
       totals: old.totals || [],
       struct: old.struct || 'A',
     };
+    // 写的是 2 层 → 3 层及以上重新指向同一份
+    if (String(key) === '2') {
+      for (let i = 3; i <= (S.floorCount || 1); i++) S.floors[i] = S.floors[2];
+    }
     // 检查保留下来的阳台是否还贴着墙
     const walls = srcSegs;
     keep.forEach((sg) => {
