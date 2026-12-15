@@ -6,7 +6,7 @@
 <title>外业测量 · 平板版</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#123a63">
-<link rel="stylesheet" href="style.css?v=309">
+<link rel="stylesheet" href="style.css?v=310">
 </head>
 <body>
 <header id="top">
@@ -200,6 +200,9 @@
   <select id="zhFloorSel"></select>
   <select id="zhStruct" title="本层结构（A/B/C）"><option value="A">A</option><option value="B">B</option><option value="C">C</option></select>
       <button id="btnZhSelect">点选</button>
+      <button id="btnZhBlock">区块</button>
+      <button id="btnBlockCopy" style="display:none">复制到…</button>
+      <button id="btnBlockDel" style="display:none">删整块</button>
 </div>
 <div id="moreRow">
   <button id="btnPhotoSheet">相片表</button>
@@ -300,6 +303,17 @@
     </div>
   </div>
 </div>
+<div id="blockCopyModal">
+  <div class="sm-box">
+    <div class="sm-title" id="blockCopyTitle">把区块复制到</div>
+    <div class="sm-hint" id="blockCopyHint"></div>
+    <div id="blockCopyTargets" class="sm-targets"></div>
+    <div class="sm-btns">
+      <button id="blockCopyCancel" class="ghost">取消</button>
+      <button id="blockCopyOk" class="primary">复制</button>
+    </div>
+  </div>
+</div>
 <div id="newProjModal">
   <div class="np-box">
     <div class="np-title">新建工程</div>
@@ -330,31 +344,31 @@
 
 <script src="lib/pdf.min.js"></script>
 <script src="lib/jspdf.umd.min.js"></script>
-<script src="lib/exceljs.min.js?v=309"></script>
+<script src="lib/exceljs.min.js?v=310"></script>
 <script src="lib/mqtt.min.js"></script>
-<script src="js/relay.js?v=309"></script>
-<script src="js/geo.js?v=309"></script>
-<script src="js/defaults.js?v=309"></script>
-<script src="js/state.js?v=309"></script>
-<script src="js/unordered-matcher.js?v=309"></script>
-<script src="js/ble-proto.js?v=309"></script>
-<script src="js/ble.js?v=309"></script>
-<script src="js/export.js?v=309"></script>
-<script src="js/recognize.js?v=309"></script>
-<script src="js/ui.js?v=309"></script>
-<script src="js/unordered.js?v=309"></script>
-<script src="js/jg-vector.js?v=309"></script>
-<script src="js/jg.js?v=309"></script>
-<script src="js/compass.js?v=309"></script>
-<script src="js/draw-tools.js?v=309"></script>
-<script src="lib/fflate.min.js?v=309"></script>
-<script src="js/store.js?v=309"></script>
-<script src="js/package.js?v=309"></script>
-<script src="js/projects.js?v=309"></script>
-<script src="js/interactions.js?v=309"></script>
-<script src="js/sign.js?v=309"></script>
-<script src="js/selfcheck.js?v=309"></script>
-<script src="js/numpad.js?v=309"></script>
-<script src="app.js?v=309"></script>
+<script src="js/relay.js?v=310"></script>
+<script src="js/geo.js?v=310"></script>
+<script src="js/defaults.js?v=310"></script>
+<script src="js/state.js?v=310"></script>
+<script src="js/unordered-matcher.js?v=310"></script>
+<script src="js/ble-proto.js?v=310"></script>
+<script src="js/ble.js?v=310"></script>
+<script src="js/export.js?v=310"></script>
+<script src="js/recognize.js?v=310"></script>
+<script src="js/ui.js?v=310"></script>
+<script src="js/unordered.js?v=310"></script>
+<script src="js/jg-vector.js?v=310"></script>
+<script src="js/jg.js?v=310"></script>
+<script src="js/compass.js?v=310"></script>
+<script src="js/draw-tools.js?v=310"></script>
+<script src="lib/fflate.min.js?v=310"></script>
+<script src="js/store.js?v=310"></script>
+<script src="js/package.js?v=310"></script>
+<script src="js/projects.js?v=310"></script>
+<script src="js/interactions.js?v=310"></script>
+<script src="js/sign.js?v=310"></script>
+<script src="js/selfcheck.js?v=310"></script>
+<script src="js/numpad.js?v=310"></script>
+<script src="app.js?v=310"></script>
 </body>
 </html>
