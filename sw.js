@@ -1,4 +1,4 @@
-const CACHE = 'waice-v59';
+const CACHE = 'waice-v60';
 const FILES = [
   './',
   './index.html',
