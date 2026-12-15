@@ -1141,7 +1141,11 @@ function zhBlockCopyOpen() {
   const sel = S.blockSel;
   if (!sel) { hooks.setStatus('先在区块模式选中阳台或梯屋'); return; }
   blockCopySel = { type: sel.type, id: sel.id };
-  const typeName = sel.type === 'balcony' ? '阳台' : '梯屋';
+  let typeName = sel.type === 'balcony' ? '阳台' : '梯屋';
+  if (sel.type === 'balcony') {
+    const g0 = (S.segments || []).find((x) => x.balcony && (x.balconyId || 'g') === sel.id);
+    if (g0 && g0.balconyKind) typeName = g0.balconyKind;
+  }
   const items = blockCopyTargets();
   const box = document.getElementById('blockCopyTargets');
   const m = document.getElementById('blockCopyModal');
@@ -1188,11 +1192,12 @@ function zhBlockCopyApply() {
     return;
   }
   const type = blockCopySel.type;
-  const typeName = type === 'balcony' ? '阳台' : '梯屋';
   const srcId = blockCopySel.id;
   const srcSegs = (S.segments || []).filter((sg) =>
     type === 'balcony' ? (sg.balcony && (sg.balconyId || 'g') === srcId) : (sg.stair && sg.stairId === srcId));
   if (!srcSegs.length) { hooks.setStatus('源区块已不存在'); return; }
+  let typeName = type === 'balcony' ? '阳台' : '梯屋';
+  if (type === 'balcony' && srcSegs[0].balconyKind) typeName = srcSegs[0].balconyKind;
 
   let done = 0, skipped = [];
   targets.forEach((key) => {
