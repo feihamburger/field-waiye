@@ -580,3 +580,31 @@ body.panel-open #panel.collapsed { max-height: 42px; }
 #numPad .np-fn { background: #eef2f7; font-size: 18px; }
 #numPad .np-ok { background: #f5a623; font-weight: 700; font-size: 18px; }
 #numPad .np-zero { grid-column: span 2; }
+
+/* ===== 区块复制弹窗（沿用同步弹窗样式） ===== */
+#blockCopyModal {
+  position: fixed; inset: 0; z-index: 1030;
+  background: rgba(10, 30, 50, .55);
+  display: none; align-items: center; justify-content: center; padding: 16px;
+}
+#blockCopyModal.open { display: flex; }
+#blockCopyModal .sm-box {
+  background: #fff; border-radius: 14px; padding: 18px 20px 16px;
+  width: min(400px, 92vw); box-shadow: 0 12px 40px rgba(0,0,0,.25);
+}
+#blockCopyModal .sm-title { font-size: 17px; font-weight: 700; color: #123a63; margin-bottom: 8px; }
+#blockCopyModal .sm-hint { font-size: 13px; color: #7b8b9e; margin-bottom: 12px; line-height: 1.6; }
+#blockCopyModal .sm-targets { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+#blockCopyModal .sm-targets label {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 16px; color: #123a63; padding: 8px 14px;
+  border: 1px solid #c9d6e4; border-radius: 10px; background: #f7fafd;
+}
+#blockCopyModal .sm-targets label.on { border-color: #1a73e8; background: #e8f2ff; }
+#blockCopyModal .sm-targets input { width: 18px; height: 18px; }
+#blockCopyModal .sm-btns { display: flex; gap: 10px; justify-content: flex-end; }
+#blockCopyModal .sm-btns button {
+  font-size: 15px; padding: 9px 20px; border-radius: 8px; border: none; cursor: pointer;
+}
+#blockCopyModal .sm-btns .ghost { background: #eef2f7; color: #123a63; }
+#blockCopyModal .sm-btns .primary { background: #f5a623; color: #123a63; font-weight: 700; }
