@@ -179,6 +179,7 @@ function bindZhBar() {
   const selBtn = document.getElementById('btnZhSelect');
   if (selBtn) selBtn.onclick = () => {
     const S0 = hooks.getState();
+    try { if (window.INT && window.INT.clearBlock) window.INT.clearBlock(); } catch (e) {}
     S0.mode = 'select';
     S0.balconyFirst = null;
     S0.stairStart = null;
@@ -417,6 +418,7 @@ function zhApplySnap(st) {
   S.totals = st.totals || [];
   S.selected = null;
   S.multi = [];
+  try { if (window.INT && window.INT.clearBlock) window.INT.clearBlock(); } catch (e) {}
   hooks.render(); hooks.refreshList();
 }
 function zhBBox(segs) {
@@ -604,6 +606,10 @@ if (_flBtn) _flBtn.onclick = () => {
 };
 const _flSel = document.getElementById('zhFloorSel');
 if (_flSel) _flSel.onchange = () => zhSwitchFloor(_flSel.value);
+const _blockCopyOk = document.getElementById('blockCopyOk');
+if (_blockCopyOk) _blockCopyOk.onclick = () => zhBlockCopyApply();
+const _blockCopyCancel = document.getElementById('blockCopyCancel');
+if (_blockCopyCancel) _blockCopyCancel.onclick = () => document.getElementById('blockCopyModal').classList.remove('open');
 const _syncBtn = document.getElementById('btnZhSync');
 if (_syncBtn) _syncBtn.onclick = () => zhSyncOpen();
 const _syncOk = document.getElementById('syncOk');
@@ -1084,6 +1090,139 @@ function zhSyncApply() {
   }
 }
 
+// ================= 区块复制到层（阳台 / 梯屋）=================
+let blockCopySel = null;
+
+// 目标层墙线在点 pt 处断开（复制阳台/梯屋到目标层时接上端点）
+function splitFloorWallAt(segments, pt) {
+  const tol = 8;
+  for (let i = 0; i < segments.length; i++) {
+    const sg = segments[i];
+    if (sg.balcony || sg.stair || sg.neighborWall || sg.sizhiDim || sg.noMeasure) continue;
+    if (sg.adj === '++') continue;
+    const ax = sg.a.x, ay = sg.a.y, bx = sg.b.x, by = sg.b.y;
+    const dx = bx - ax, dy = by - ay;
+    const L2 = dx * dx + dy * dy || 1;
+    let tt = ((pt.x - ax) * dx + (pt.y - ay) * dy) / L2;
+    if (tt <= 0.02 || tt >= 0.98) continue;
+    const q = { x: ax + dx * tt, y: ay + dy * tt };
+    if (Math.hypot(pt.x - q.x, pt.y - q.y) > tol) continue;
+    const dadj = sg.adj || '+0+0';
+    segments.splice(i, 1,
+      { a: { ...sg.a }, b: { ...q }, len: null, adj: dadj },
+      { a: { ...q }, b: { ...sg.b }, len: null, adj: dadj });
+    return true;
+  }
+  return false;
+}
+
+function blockCopyTargets() {
+  const S = hooks.getState();
+  const cur = String(S.floorIdx);
+  const n = S.floorCount || 1;
+  const items = [];
+  for (let i = 1; i <= n; i++) {
+    const key = (i >= 3 ? 2 : i);
+    if (String(key) === cur) continue;
+    if (!items.some(it => it.key === String(key))) {
+      items.push({ key: String(key), label: key + ' 层' + (i === 2 && n >= 3 ? '（含 3 层及以上）' : '') });
+    }
+  }
+  if (cur !== 'roof') items.push({ key: 'roof', label: '天面' });
+  return items;
+}
+
+function zhBlockCopyOpen() {
+  const S = hooks.getState();
+  const sel = S.blockSel;
+  if (!sel) { hooks.setStatus('先在区块模式选中阳台或梯屋'); return; }
+  blockCopySel = { type: sel.type, id: sel.id };
+  const typeName = sel.type === 'balcony' ? '阳台' : '梯屋';
+  const items = blockCopyTargets();
+  const box = document.getElementById('blockCopyTargets');
+  const m = document.getElementById('blockCopyModal');
+  if (!box || !m) return;
+  if (!items.length) { hooks.setStatus('没有可复制到的目标层'); return; }
+  box.innerHTML = items.map((it) =>
+    '<label data-k="' + it.key + '"><input type="checkbox" value="' + it.key + '" checked>' + it.label + '</label>'
+  ).join('');
+  Array.from(box.querySelectorAll('label')).forEach((lb) => {
+    const cb = lb.querySelector('input');
+    lb.classList.toggle('on', cb.checked);
+    cb.onchange = () => lb.classList.toggle('on', cb.checked);
+  });
+  const title = document.getElementById('blockCopyTitle');
+  if (title) title.textContent = '把' + typeName + '复制到';
+  const hint = document.getElementById('blockCopyHint');
+  if (hint) hint.textContent = '整组折线一起复制（带长度）；目标层已有的' + typeName + '会被覆盖。';
+  m.classList.add('open');
+}
+
+function zhBlockCopyApply() {
+  const S = hooks.getState();
+  if (!blockCopySel) { hooks.setStatus('先选中区块'); return; }
+  const box = document.getElementById('blockCopyTargets');
+  if (!box) return;
+  const raw = Array.from(box.querySelectorAll('input:checked')).map((c) => c.value);
+  if (!raw.length) { hooks.setStatus('没有选中目标层'); return; }
+  const targets = [];
+  raw.forEach((t) => {
+    let k = t;
+    if (t !== 'roof') {
+      const n = parseInt(t, 10);
+      if (n >= 3) k = '2';
+    }
+    if (String(k) !== String(S.floorIdx) && !targets.includes(k)) targets.push(k);
+  });
+  const type = blockCopySel.type;
+  const typeName = type === 'balcony' ? '阳台' : '梯屋';
+  const srcId = blockCopySel.id;
+  const srcSegs = (S.segments || []).filter((sg) =>
+    type === 'balcony' ? (sg.balcony && (sg.balconyId || 'g') === srcId) : (sg.stair && sg.stairId === srcId));
+  if (!srcSegs.length) { hooks.setStatus('源区块已不存在'); return; }
+
+  let done = 0, skipped = [];
+  targets.forEach((key) => {
+    const old = S.floors[key] || { segments: [], notes: [], doors: [], sizhi: null, totals: [], struct: 'A' };
+    old.segments = old.segments || [];
+    const base = old.segments.filter((sg) => !sg.balcony && !sg.stair && !sg.sizhiDim && !sg.neighborWall && sg.adj !== '++');
+    if (base.length < 3) { skipped.push(key === 'roof' ? '天面' : key + ' 层'); return; }
+
+    // 目标层外形先按源端点断墙，保证接上
+    srcSegs.forEach((sg) => {
+      splitFloorWallAt(old.segments, sg.a);
+      splitFloorWallAt(old.segments, sg.b);
+    });
+    // 覆盖：先删掉目标层同类块
+    if (type === 'balcony') {
+      old.segments = old.segments.filter((sg) => !sg.balcony);
+    } else {
+      old.segments = old.segments.filter((sg) => !(sg.stair && !sg.neighborStair));
+    }
+    // 生成新 id，拷贝折线
+    const newId = (type === 'balcony' ? 'balc' : 'st') + Date.now() + Math.floor(Math.random() * 1000);
+    srcSegs.forEach((sg) => {
+      const c = { ...sg, a: { ...sg.a }, b: { ...sg.b } };
+      delete c.draft;
+      if (type === 'balcony') c.balconyId = newId; else c.stairId = newId;
+      old.segments.push(c);
+    });
+    S.floors[key] = old;
+    if (String(key) === '2') {
+      for (let i = 3; i <= (S.floorCount || 1); i++) S.floors[i] = S.floors[2];
+    }
+    done++;
+  });
+
+  document.getElementById('blockCopyModal').classList.remove('open');
+  blockCopySel = null;
+  zhUpdateFloorSel();
+  hooks.render(); hooks.refreshList();
+  let msg = '已把' + typeName + '复制到 ' + done + ' 层';
+  if (skipped.length) msg += '；跳过（无轮廓）：' + skipped.join('、');
+  hooks.setStatus(msg);
+}
+
 window.UOR = {
     init(h) { hooks = h; },
     renderUnordered,
@@ -1092,6 +1231,7 @@ window.UOR = {
     updateModeBars,
     zhSetFloors: (n) => zhSetFloors(n),
     zhSyncOpen, zhSyncClose, zhSyncApply,
+    zhBlockCopyOpen, zhBlockCopyApply,
     zhUpdateFloorSel,
     rebuildSizhiDims: () => rebuildSizhiDims(),
     zhSwitchFloor: (k) => zhSwitchFloor(k),
