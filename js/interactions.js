@@ -517,16 +517,10 @@ function selectTextAt(pt, ip) {
       if (v != null) { S0.sizhi[txt.side].text = v.trim(); W.render(); W.refreshList(); W.setStatus('四至已修改'); }
       return;
     }
-  }
-  if (window.floorHeightAnchor) {
-    const hp = window.floorHeightAnchor();
-    if (hp) {
-      const q = W.i2s(hp), b = W.i2s(ip);
-      if (Math.hypot(q.x - b.x, q.y - b.y) <= 50) {
-        S0.selected = { kind: 'height' };
-        W.setStatus('已选层高，可直接输入或用徕卡测量');
-        W.render(); W.refreshList(); renderInfoBar(); return;
-      }
+    if (txt.kind === 'nbr') {
+      openNbrEditor(txt.side, txt.idx);
+      W.setStatus('编辑邻墙标注：门牌 / 结构 / 层数');
+      return;
     }
   }
   const tot = hitTotal(pt);
@@ -548,6 +542,18 @@ function selectTextAt(pt, ip) {
 
 function selectLineAt(pt) {
   const S0 = S();
+  // h（层高）：本质是垂直纸面向外的线，图上是一个点，归线条模式
+  if (window.floorHeightAnchor) {
+    const hp = window.floorHeightAnchor();
+    if (hp) {
+      const q = W.i2s(hp), b = pt;
+      if (Math.hypot(q.x - b.x, q.y - b.y) <= 50) {
+        S0.selected = { kind: 'height' };
+        W.setStatus('已选层高，可直接输入或用徕卡测量');
+        W.render(); W.refreshList(); renderInfoBar(); return;
+      }
+    }
+  }
   const tot = hitTotal(pt);
   if (tot) {
     S0.selected = { kind: 'total', idx: tot.idx };
@@ -707,6 +713,7 @@ function openNbrEditor(side, idx) {
   const labels = it.adj.labels || [];
   const lb = labels[idx] || {};
   nbrEditing = { side, idx };
+  window.__nbrEditing = { side, idx };
   document.getElementById('nbrDoor').value = lb.door || '';
   document.getElementById('nbrStruct').value = lb.struct || '';
   document.getElementById('nbrFloors').value = lb.floors || '';
@@ -742,12 +749,15 @@ function textAnchorAt(ip) {
         const labels = it.adj.labels || [{ door: it.adj.door, struct: it.adj.struct, floors: it.adj.floors }];
         labels.forEach((lb, idx) => {
           if (!lb) return;
-          const frac = idx === 0 ? 0.28 : 0.72;
           let p2;
-          if (side === 'up') p2 = { x: minx + (maxx - minx) * frac, y: miny - far - 36 };
-          else if (side === 'down') p2 = { x: minx + (maxx - minx) * frac, y: maxy + far + 36 };
-          else if (side === 'left') p2 = { x: minx - far - 40, y: miny + (maxy - miny) * frac };
-          else p2 = { x: maxx + far + 40, y: miny + (maxy - miny) * frac };
+          if (lb.pos) p2 = { ...lb.pos };
+          else {
+            const frac = idx === 0 ? 0.28 : 0.72;
+            if (side === 'up') p2 = { x: minx + (maxx - minx) * frac, y: miny - far - 36 };
+            else if (side === 'down') p2 = { x: minx + (maxx - minx) * frac, y: maxy + far + 36 };
+            else if (side === 'left') p2 = { x: minx - far - 40, y: miny + (maxy - miny) * frac };
+            else p2 = { x: maxx + far + 40, y: miny + (maxy - miny) * frac };
+          }
           anchors.push({ kind: 'nbr', side, idx, pos: p2 });
         });
       }
