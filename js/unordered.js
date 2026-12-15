@@ -232,7 +232,10 @@ function updateModeBars() {
   if (el('fcBar')) el('fcBar').style.display = plan ? 'flex' : 'none';
   if (el('jgBar')) el('jgBar').style.display = jg ? 'flex' : 'none';
   if (el('sketchBar')) el('sketchBar').style.display = drawMode ? 'flex' : 'none';
-  if (el('zhBar')) el('zhBar').style.display = (zh && !S().zhDrawing) ? 'flex' : 'none';
+  if (el('zhBar')) {
+    el('zhBar').style.display = (zh && !S().zhDrawing) ? 'flex' : 'none';
+    el('zhBar').dataset.mode = (S().mode === 'block') ? 'block' : (S().mode === 'text' ? 'text' : 'line');
+  }
   const sketchCancel = document.getElementById('btnSketchCancel');
   if (sketchCancel) sketchCancel.style.display = (zh && S().zhDrawing) ? '' : 'none';
   const ztd = document.getElementById('btnZhToDraw');
