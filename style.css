@@ -608,3 +608,6 @@ body.panel-open #panel.collapsed { max-height: 42px; }
 }
 #blockCopyModal .sm-btns .ghost { background: #eef2f7; color: #123a63; }
 #blockCopyModal .sm-btns .primary { background: #f5a623; color: #123a63; font-weight: 700; }
+
+#blockCopyModal .sm-targets label.off { opacity: .5; background: #f1f3f6; }
+#blockCopyModal .sm-targets input:disabled { cursor: not-allowed; }
