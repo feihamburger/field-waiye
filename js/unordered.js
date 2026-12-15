@@ -718,33 +718,33 @@ function szSetAdj(btn, on) {
 const _nbrSave = document.getElementById('nbrSave');
 if (_nbrSave) _nbrSave.onclick = () => {
   const S = hooks.getState();
-  if (!nbrEditing) return;
-  const it = S.sizhi[nbrEditing.side];
+  if (!window.__nbrEditing) return;
+  const it = S.sizhi[window.__nbrEditing.side];
   if (!it || !it.adj) return;
   it.adj.labels = it.adj.labels || [];
-  it.adj.labels[nbrEditing.idx] = {
+  it.adj.labels[window.__nbrEditing.idx] = {
     door: (document.getElementById('nbrDoor').value || '').trim(),
     struct: document.getElementById('nbrStruct').value || '',
     floors: (document.getElementById('nbrFloors').value || '').trim(),
   };
   document.getElementById('nbrModal').classList.remove('open');
-  nbrEditing = null;
+  window.__nbrEditing = null;
   hooks.render(); hooks.refreshList();
   hooks.setStatus('邻墙信息已保存');
 };
 const _nbrDel = document.getElementById('nbrDel');
 if (_nbrDel) _nbrDel.onclick = () => {
   const S = hooks.getState();
-  if (!nbrEditing) return;
-  const it = S.sizhi[nbrEditing.side];
-  if (it && it.adj && it.adj.labels) it.adj.labels[nbrEditing.idx] = { door: '', struct: '', floors: '' };
+  if (!window.__nbrEditing) return;
+  const it = S.sizhi[window.__nbrEditing.side];
+  if (it && it.adj && it.adj.labels) it.adj.labels[window.__nbrEditing.idx] = { door: '', struct: '', floors: '' };
   document.getElementById('nbrModal').classList.remove('open');
-  nbrEditing = null;
+  window.__nbrEditing = null;
   hooks.render(); hooks.refreshList();
   hooks.setStatus('已清空该处邻墙信息');
 };
 const _nbrClose = document.getElementById('nbrClose');
-if (_nbrClose) _nbrClose.onclick = () => { document.getElementById('nbrModal').classList.remove('open'); nbrEditing = null; };
+if (_nbrClose) _nbrClose.onclick = () => { document.getElementById('nbrModal').classList.remove('open'); window.__nbrEditing = null; };
 const _szBtn = document.getElementById('btnZhSizhi');
 if (_szBtn) _szBtn.onclick = () => {
   if (String(hooks.getState().floorIdx) !== '1') { hooks.setStatus('四至只在一层设置（当前 ' + hooks.getState().floorIdx + ' 层）'); return; }
