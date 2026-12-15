@@ -74,6 +74,28 @@
     if (window.UOR && window.UOR.updateModeBars) { try { window.UOR.updateModeBars(); } catch (e) {} }
   }
 
+  // 清空图面（删除当前工程后调用，避免上一单的图形/四至残留）
+  function clearCanvas() {
+    const S = window.WS.S;
+    S.floors = {};
+    S.segments = []; S.notes = []; S.doors = []; S.totals = [];
+    S.sizhi = null; S.multi = []; S.undo = []; S.selected = null;
+    S.photoBind = { door: null, walls: [], structure: {}, stair: null, thick: null };
+    S.houseNo = ''; S.heights = {};
+    S.floorCount = 1; S.floorIdx = 1;
+    // 清掉绘制中的临时状态（梯屋/阳台链）
+    S.stairStart = null; S.stairPrev = null; S.stairGid = null;
+    S.stairStartHoriz = null; S.stairUndoBase = null;
+    S.balconyStart = null; S.balconyPrev = null; S.balconyGid = null;
+    S.pending = null;
+    if (window.WS && window.WS.render) window.WS.render();
+    if (window.WS && window.WS.refreshList) window.WS.refreshList();
+    try {
+      if (window.UOR && window.UOR.zhUpdateFloorSel) window.UOR.zhUpdateFloorSel();
+      if (window.UOR && window.UOR.updateModeBars) window.UOR.updateModeBars();
+    } catch (e) {}
+  }
+
   async function open(id) {
     const rec = await window.STORE.getProject(id);
     if (!rec) { setStatus('工程不存在'); return; }
@@ -162,6 +184,7 @@
     if (id === currentId) {
       currentId = null; currentName = '';
       updateTitle();
+      clearCanvas();
       const all = await window.STORE.listProjects();
       if (!all.length) { setTimeout(() => { openModal(true); }, 300); }
     }
@@ -223,6 +246,7 @@
         ok++;
         if (p.id === currentId) {
           currentId = null; currentName = ''; updateTitle();
+          clearCanvas();
           // 删掉当前工程 → 退回启动页
           const all = await window.STORE.listProjects();
           if (!all.length) { setTimeout(() => { openModal(true); }, 300); }
