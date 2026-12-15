@@ -157,7 +157,8 @@ function distToSeg(p, a, b) {
 function hitSegment(pt) {
   let best = null;
   S().segments.forEach((sg, i) => {
-    if (sg.noMeasure || sg.neighborStair || sg.neighborWall || sg.sizhiDim) return;
+    // 只排除邻墙线与一层邻墙梯屋线；四至尺寸箭头线（sizhiDim）、内部线（++）、noMeasure 等照常可选可测
+    if (sg.neighborStair || sg.neighborWall) return;
     const a = W.i2s(sg.a), b = W.i2s(sg.b);
     const r = distToSeg(pt, a, b);
     if (r.d <= 24 && (!best || r.d < best.d)) best = { idx: i, d: r.d, t: r.t };
