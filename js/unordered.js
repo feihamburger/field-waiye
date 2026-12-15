@@ -179,20 +179,29 @@ function bindZhBar() {
   const selBtn = document.getElementById('btnZhSelect');
   if (selBtn) selBtn.onclick = () => {
     const S0 = hooks.getState();
+    // 单按钮循环：线条 → 区块 → 文字 → 线条
+    const order = ['select', 'block', 'text'];
+    const next = order[(order.indexOf(S0.mode) + 1) % order.length];
     try { if (window.INT && window.INT.clearBlock) window.INT.clearBlock(); } catch (e) {}
-    S0.mode = 'select';
-    S0.balconyFirst = null;
-    S0.stairStart = null;
-    S0.stairPrev = null;
-    S0.anchor = null;
-    S0.addFrom = null;
-    S0.freeFrom = null;
+    S0.mode = next;
+    S0.selected = null;
+    if (next === 'block') {
+      S0.balconyFirst = null;
+      S0.stairStart = null;
+      S0.stairPrev = null;
+      S0.anchor = null;
+      S0.addFrom = null;
+      S0.freeFrom = null;
+    }
     S0.pending = null;
     S0.doorPending = null;
     S0.interiorStart = null;
+    updatePickModeBtn();
     updateModeBars();
     hooks.render(); hooks.refreshList();
-    hooks.setStatus('点选模式：点线段/注记可查看或输入长度');
+    hooks.setStatus(next === 'select'
+      ? '线条：点线段查看/输入长度'
+      : (next === 'block' ? '区块：点阳台或梯屋的边（整块选中后可复制到层 / 改类型）' : '文字：点四至/门牌/层高/注记'));
   };
   const sc = document.getElementById('btnSketchCancel');
   if (sc) sc.onclick = () => {
@@ -202,6 +211,13 @@ function bindZhBar() {
     hooks.render(); hooks.refreshList();
     hooks.setStatus('已退出手绘，返回宅基地');
   };
+}
+
+function updatePickModeBtn() {
+  const S = hooks.getState();
+  const b = document.getElementById('btnZhSelect');
+  if (!b) return;
+  b.textContent = (S.mode === 'block') ? '区块' : (S.mode === 'text' ? '文字' : '线条');
 }
 
 function updateModeBars() {
@@ -221,6 +237,7 @@ function updateModeBars() {
   if (sketchCancel) sketchCancel.style.display = (zh && S().zhDrawing) ? '' : 'none';
   const ztd = document.getElementById('btnZhToDraw');
   if (ztd) ztd.textContent = S().zhDrawing ? '取消手绘' : '转手绘';
+  updatePickModeBtn();
   const syncBtn = document.getElementById('btnZhSync');
   if (syncBtn) syncBtn.style.display = (zh && S().zhDrawing) ? '' : 'none';
   const stairBtn = document.getElementById('btnZhStair');
@@ -1248,6 +1265,7 @@ window.UOR = {
     setApp,
     updateModeBars,
     zhSetFloors: (n) => zhSetFloors(n),
+    updatePickModeBtn,
     zhSyncOpen, zhSyncClose, zhSyncApply,
     zhBlockCopyOpen, zhBlockCopyApply,
     zhUpdateFloorSel,
