@@ -292,8 +292,10 @@ function render() {
         const num = sg.len.toFixed(2);   // 图面显示 2 位（存储 4 位）
         labelTxt = (sp.left ? sp.left + ' ' : '') + num + (sp.right ? ' ' + sp.right : '');
       }
+      // 内部线（++）标签放到 1/4 处，避免与中心 h 和其他内部线标签重叠
+      const lf = (sg.adj === '++') ? 0.25 : null;
       drawLabel(labelTxt, a, b,
-        (sel || (S.multi || []).indexOf(i) >= 0) ? '#d32f2f' : (sg.len == null ? '#e65100' : '#1565c0'));
+        (sel || (S.multi || []).indexOf(i) >= 0) ? '#d32f2f' : (sg.len == null ? '#e65100' : '#1565c0'), lf);
     }
   });
 
@@ -703,8 +705,10 @@ function splitAdj(adj) {
   return { left: a, right: '' };
 }
 
-function drawLabel(text, a, b, color) {
-  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+function drawLabel(text, a, b, color, frac) {
+  // frac 可选：标签放在线段上的比例位置（默认 0.5）；内部线用 0.25 避开中心 h 和彼此
+  const t = (frac == null) ? 0.5 : frac;
+  const mx = a.x + (b.x - a.x) * t, my = a.y + (b.y - a.y) * t;
   const dx = b.x - a.x, dy = b.y - a.y;
   let ang = Math.atan2(dy, dx);
   // 统一成正向：避免数字倒置/反读
