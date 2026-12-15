@@ -1113,9 +1113,17 @@ function handleTap(pt) {
         const L = 50;
         const a = { ...hit.q };
         const b = { x: a.x + nx * L, y: a.y + ny * L };
+        // 同一位置重复点：不重复建梯屋
+        if (S().segments.some(sg => sg.stair && sg.neighborStair &&
+            Math.abs(sg.a.x - a.x) < 2 && Math.abs(sg.a.y - a.y) < 2)) {
+          S().mode = 'select';
+          W.setStatus('该位置已有梯屋');
+          return;
+        }
         pushUndo();
-        S().segments.push({ a, b, len: null, adj: '', stair: true, neighborStair: true, noMeasure: true, stairId: 'nSt' + Date.now() });
-        // 在梯屋两侧生成默认 "#? A?" 文本框
+        S().segments.push({ a, b, len: null, adj: '', stair: true, neighborStair: true, noMeasure: true,
+          stairId: 'nSt' + Date.now() + '_' + Math.floor(Math.random() * 1000) });
+        // 在梯屋两侧生成默认 "#? A?" 文本框（追加：多个梯屋各自保留自己的标注）
         const nside = hit.sg && hit.sg.neighborSide;
         if (nside && S().sizhi && S().sizhi[nside] && S().sizhi[nside].adj) {
           const adj2 = S().sizhi[nside].adj;
@@ -1125,10 +1133,11 @@ function handleTap(pt) {
           else if (nside === 'down') { p1 = { x: a.x - along, y: a.y + out }; p2 = { x: a.x + along, y: a.y + out }; }
           else if (nside === 'left') { p1 = { x: a.x - out, y: a.y - along }; p2 = { x: a.x - out, y: a.y + along }; }
           else { p1 = { x: a.x + out, y: a.y - along }; p2 = { x: a.x + out, y: a.y + along }; }
-          adj2.labels = [
+          adj2.labels = (adj2.labels || []).filter(lb => lb && (lb.pos || lb.door || lb.struct || lb.floors));
+          adj2.labels.push(
             { door: '?', struct: 'A', floors: '?', pos: p1 },
-            { door: '?', struct: 'A', floors: '?', pos: p2 },
-          ];
+            { door: '?', struct: 'A', floors: '?', pos: p2 }
+          );
         }
         S().mode = 'select';
         W.render(); W.refreshList();
