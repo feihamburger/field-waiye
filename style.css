@@ -611,3 +611,7 @@ body.panel-open #panel.collapsed { max-height: 42px; }
 
 #blockCopyModal .sm-targets label.off { opacity: .5; background: #f1f3f6; }
 #blockCopyModal .sm-targets input:disabled { cursor: not-allowed; }
+
+/* 按选择模式隐藏线模式专用按钮：区块/文字模式只显示本模式按钮 */
+#zhBar[data-mode="block"] .line-only,
+#zhBar[data-mode="text"] .line-only { display: none; }
