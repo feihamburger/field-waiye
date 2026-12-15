@@ -389,7 +389,7 @@ function render() {
     ctx.save();
     ctx.fillStyle = '#2e7d32'; ctx.font = 'bold ' + (40 * sc) + 'px sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('阳台', q.x, q.y - 14 * sc);
+    ctx.fillText(sg.balconyKind || '阳台', q.x, q.y - 14 * sc);
     ctx.restore();
   });
 
