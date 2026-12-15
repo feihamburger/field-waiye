@@ -1122,13 +1122,17 @@ function blockCopyTargets() {
   const n = S.floorCount || 1;
   const items = [];
   for (let i = 1; i <= n; i++) {
-    const key = (i >= 3 ? 2 : i);
-    if (String(key) === cur) continue;
-    if (!items.some(it => it.key === String(key))) {
-      items.push({ key: String(key), label: key + ' 层' + (i === 2 && n >= 3 ? '（含 3 层及以上）' : '') });
-    }
+    const key = String(i);
+    const disabled = (key === cur);
+    items.push({
+      key: key,
+      label: i + ' 层' + (disabled ? '（本层）' : ''),
+      disabled: disabled,
+    });
   }
-  if (cur !== 'roof') items.push({ key: 'roof', label: '天面' });
+  if (cur !== 'roof') {
+    items.push({ key: 'roof', label: '天面', disabled: false });
+  }
   return items;
 }
 
@@ -1144,17 +1148,19 @@ function zhBlockCopyOpen() {
   if (!box || !m) return;
   if (!items.length) { hooks.setStatus('没有可复制到的目标层'); return; }
   box.innerHTML = items.map((it) =>
-    '<label data-k="' + it.key + '"><input type="checkbox" value="' + it.key + '" checked>' + it.label + '</label>'
+    '<label data-k="' + it.key + '"' + (it.disabled ? ' class="off"' : '') + '>' +
+    '<input type="checkbox" value="' + it.key + '"' +
+    (it.disabled ? ' disabled' : ' checked') + '>' + it.label + '</label>'
   ).join('');
   Array.from(box.querySelectorAll('label')).forEach((lb) => {
     const cb = lb.querySelector('input');
-    lb.classList.toggle('on', cb.checked);
+    if (!cb.disabled) lb.classList.toggle('on', cb.checked);
     cb.onchange = () => lb.classList.toggle('on', cb.checked);
   });
   const title = document.getElementById('blockCopyTitle');
   if (title) title.textContent = '把' + typeName + '复制到';
   const hint = document.getElementById('blockCopyHint');
-  if (hint) hint.textContent = '整组折线一起复制（带长度）；目标层已有的' + typeName + '会被覆盖。';
+  if (hint) hint.textContent = '整组折线一起复制（带长度）；目标层已有的' + typeName + '会被覆盖。3 层及以上与 2 层共用数据，复制到 2 层即同时生效。';
   m.classList.add('open');
 }
 
@@ -1165,6 +1171,7 @@ function zhBlockCopyApply() {
   if (!box) return;
   const raw = Array.from(box.querySelectorAll('input:checked')).map((c) => c.value);
   if (!raw.length) { hooks.setStatus('没有选中目标层'); return; }
+  const curKey = String(S.floorIdx) === 'roof' ? 'roof' : String(parseInt(S.floorIdx, 10) >= 3 ? 2 : parseInt(S.floorIdx, 10));
   const targets = [];
   raw.forEach((t) => {
     let k = t;
@@ -1172,8 +1179,14 @@ function zhBlockCopyApply() {
       const n = parseInt(t, 10);
       if (n >= 3) k = '2';
     }
-    if (String(k) !== String(S.floorIdx) && !targets.includes(k)) targets.push(k);
+    // 本层 / 与 2 层共用的目标层（当前就在 2 层或 3+ 层时）跳过
+    if (String(k) !== curKey && !targets.includes(k)) targets.push(k);
   });
+  if (!targets.length) {
+    const shares = raw.some((t) => t !== 'roof' && parseInt(t, 10) >= 3);
+    hooks.setStatus(shares ? '3 层及以上与 2 层共用数据，已同步，无需复制' : '没有可复制到的目标层');
+    return;
+  }
   const type = blockCopySel.type;
   const typeName = type === 'balcony' ? '阳台' : '梯屋';
   const srcId = blockCopySel.id;
